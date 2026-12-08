@@ -2,7 +2,7 @@
 
 *A ride planner for [Squadrats](https://squadrats.com).*
 
-A single-page web tool to plan rides for Squadrats: load your Squadrats export and some GPX routes, and see right away what each route would unlock — new tiles, a bigger yard, a bigger Übersquadrat, and which isolated groups of tiles get connected.
+A single-page web tool to plan rides for Squadrats: load your Squadrats export and some GPX routes, and see right away what each route would unlock — new tiles, a bigger yard, a bigger Übersquadrat, and which isolated clusters of tiles get connected.
 
 **Use it online:** https://florentchevallier.github.io/square-squire/
 
@@ -11,9 +11,9 @@ Everything runs in your browser. No file is uploaded anywhere.
 ## What it does
 
 - **Reads a Squadrats export (KML)** and rebuilds your visited tiles at both levels: squadrats (zoom 14) and squadratinhos (zoom 17). The computed tile count, yard and Übersquadrat are checked against the values stored in the export.
-- **Shows** visited tiles, the yard, the Übersquadrat and the **secondary groups** (other groups of complete tiles), with their size, above an adjustable threshold.
-- **Evaluates GPX routes** (tracks, routes or waypoints): for each route alone and for all checked routes together — new tiles, yard before → after, Übersquadrat before → after, and the groups connected to the yard. Toggling a route recomputes everything instantly.
-- **Finds bridges**: for each secondary group, the cheapest set of tiles that would connect it to the yard, with its exact gain. Double-click a bridge to add its tiles to your plan.
+- **Shows** visited tiles, the yard, the Übersquadrat and the **clusters** (the other groups of complete tiles), with their size, above an adjustable threshold.
+- **Evaluates GPX routes** (tracks, routes or waypoints): for each route alone and for all checked routes together — new tiles, yard before → after, Übersquadrat before → after, and the clusters connected to the yard. Toggling a route recomputes everything instantly.
+- **Finds bridges**: for each cluster, the cheapest set of tiles that would connect it to the yard, with its exact gain. Double-click a bridge to add its tiles to your plan.
 - **Planning by click**: mark tiles as planned and see the gain immediately; export them as GPX waypoints.
 - **Unreachable tiles**: with one or more [Wandrer](https://wandrer.earth) exports (KMZ) loaded, tiles with no OSM way open to bikes or walkers are marked *impossible* (only well inside the area where the export actually contains ways), and tiles with only a few metres of way (or a way running along their edge) are marked *difficult*. You can override any tile by hand. Bridges never use impossible tiles and penalise difficult ones.
 - **Wandrer overlay**: displays one or several Wandrer exports, by category (untraveled, untraveled unpaved, traveled, boundaries).
@@ -24,9 +24,9 @@ Everything runs in your browser. No file is uploaded anywhere.
 ## How it works
 
 - A tile is **complete** when its four neighbours (up, down, left, right) are visited.
-- The **yard** is the largest connected group of complete tiles; the other groups are **secondary groups**.
+- The **yard** is the largest connected group of complete tiles; the other groups are **clusters**.
 - The **Übersquadrat** is the largest square made only of visited tiles.
-- A **bridge** is found with a shortest-path search from a secondary group to the yard, where the cost of a step is the number of unvisited tiles needed to make that step complete. Its gain is then recomputed exactly.
+- A **bridge** is found with a shortest-path search from a cluster to the yard, where the cost of a step is the number of unvisited tiles needed to make that step complete. Its gain is then recomputed exactly.
 
 Apart from the impossible/difficult marks, only tile geometry is taken into account: not roads, access rights or terrain.
 

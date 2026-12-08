@@ -91,7 +91,7 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
   <div class="row"><button class="btn" id="detect">Detect from Wandrer</button><button class="btn" id="clearAuto">Clear detection</button></div>
   <div class="help" id="detectInfo"></div>
 
-  <h2>Secondary groups and bridges</h2>
+  <h2>Clusters and bridges</h2>
   <div class="help">Bridges never go through impossible tiles, and each difficult tile counts as 3 tiles in their cost. Tiles that were not judged (too far from your visited area, or outside the Wandrer coverage) count as normal.</div>
   <div class="row"><span class="grow">Display threshold</span><input type="range" id="thr" min="3" max="100" value="20"><b id="thrv">20</b></div>
   <div class="row"><label class="grow"><input type="checkbox" id="autoBr" checked> Compute bridges automatically</label><button class="btn" id="brBtn">Compute</button></div>
@@ -107,7 +107,7 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
   </details>
 
   <details><summary>How it works</summary>
-    <p class="help">A tile is <b>complete</b> when its 4 neighbours (up, down, left, right) are visited. The <b>yard</b> is the largest connected group of complete tiles; <b>secondary groups</b> are the other groups. The <b>Übersquadrat</b> is the largest square of visited tiles. A <b>bridge</b> is the cheapest set of tiles found to connect a secondary group to the yard; its gain is recomputed exactly. Bridges never use impossible tiles and count each difficult tile as 3. Apart from those marks, only tile geometry counts: no roads, no access.</p>
+    <p class="help">A tile is <b>complete</b> when its 4 neighbours (up, down, left, right) are visited. The <b>yard</b> is the largest connected group of complete tiles; the other groups are <b>clusters</b>. The <b>Übersquadrat</b> is the largest square of visited tiles. A <b>bridge</b> is the cheapest set of tiles found to connect a cluster to the yard; its gain is recomputed exactly. Bridges never use impossible tiles and count each difficult tile as 3. Apart from those marks, only tile geometry counts: no roads, no access.</p>
     <p class="help"><b>OSM and CyclOSM backgrounds</b> refuse pages opened as a local file. From a terminal, go to the file's folder and run <code>python3 -m http.server 8000</code>, then open <code>http://localhost:8000/</code>. Hosted online (e.g. GitHub Pages), they work directly.</p>
   </details>
 </aside>
@@ -126,7 +126,7 @@ const DEF = {
   imp:['#d50000',0.55], diff:['#ff9100',0.55],
   wUntraveled:['#ff0000',0.9], wUntraveledUnpaved:['#ffaa00',0.9], wTraveled:['#00e1ff',0.9], wachievementBoundary:['#666666',0.8], wother:['#888888',0.8]
 };
-const LABELS = {visited:'Visited tiles',yard:'Current yard',newyard:'Yard gained',newtiles:'New tiles (GPX/planned)',second:'Secondary groups',linked:'Groups connected',uber:'Übersquadrat',bridge:'Bridges',planned:'Planned tiles',imp:'Impossible tiles',diff:'Difficult tiles',wUntraveled:'Wandrer: untraveled',wUntraveledUnpaved:'Wandrer: untraveled, unpaved',wTraveled:'Wandrer: traveled',wachievementBoundary:'Wandrer: boundaries',wother:'Wandrer: other'};
+const LABELS = {visited:'Visited tiles',yard:'Current yard',newyard:'Yard gained',newtiles:'New tiles (GPX/planned)',second:'Clusters',linked:'Clusters connected',uber:'Übersquadrat',bridge:'Bridges',planned:'Planned tiles',imp:'Impossible tiles',diff:'Difficult tiles',wUntraveled:'Wandrer: untraveled',wUntraveledUnpaved:'Wandrer: untraveled, unpaved',wTraveled:'Wandrer: traveled',wachievementBoundary:'Wandrer: boundaries',wother:'Wandrer: other'};
 let COL = JSON.parse(JSON.stringify(DEF));
 try { const s = JSON.parse(localStorage.getItem('sqp-colors')||'null'); if (s) for (const k in s) if (COL[k]) COL[k] = s[k]; } catch(e) {}
 const saveCol = () => { try { localStorage.setItem('sqp-colors', JSON.stringify(COL)); } catch(e) {} };
@@ -218,7 +218,7 @@ function gainOf(M, T, A) {
   return g;
 }
 
-/* bridges: cheapest path from each group >= threshold to the yard; avoids impossible tiles, difficult tiles cost 3 */
+/* bridges: cheapest path from each cluster >= threshold to the yard; avoids impossible tiles, difficult tiles cost 3 */
 function findBridges(T, A, thr, maxCost, z) {
   const groups = new Map();
   for (let i = 1; i < A.sizes.length; i++) if (i !== A.yardId && A.sizes[i] >= thr) groups.set(i, []);
@@ -476,7 +476,7 @@ function renderLegend() {
   for (const k of ['visited','yard','second','newtiles','newyard','linked','planned','bridge','imp','diff']) if (has(k)) row(LABELS[k], COL[k][0], COL[k][1], 'fill', L_[k]);
   if (uberLayer.getLayers().length) row('Übersquadrat (dashed: before)', COL.uber[0], 1, 'line', uberLayer);
   if (labelLayer.getLayers().length || brLabels.getLayers().length || ST.gpx.length) sec('Other');
-  if (labelLayer.getLayers().length) row('Group sizes', '#888888', 0.15, 'fill', labelLayer);
+  if (labelLayer.getLayers().length) row('Cluster sizes', '#888888', 0.15, 'fill', labelLayer);
   if (brLabels.getLayers().length) row('Bridge gains', COL.bridge[0], 0.15, 'fill', brLabels);
   if (ST.gpx.length) row('GPX tracks', ST.gpx[0].color, 1, 'line', gpxLayer);
   const cats = new Set(); ST.wand.forEach(w => w.cats.forEach((_, c) => cats.add(c)));
@@ -570,9 +570,9 @@ function runBridges() {
   const head = document.createElement('div'); head.className = 'help'; head.textContent = `${br.length} bridge(s), computed in ${Math.round(performance.now()-t0)} ms. Click: zoom · double-click: add to planned.`; box.append(head);
   for (const b of br.slice(0, 15)) {
     const d = document.createElement('div'); d.className = 'item'; d.style.cursor = 'pointer';
-    const t = document.createElement('div'); t.textContent = `Group of ${fmt(b.size)}: ${b.tiles.size} tile${b.tiles.size>1?'s':''} → +${fmt(b.gain)}`;
+    const t = document.createElement('div'); t.textContent = `Cluster of ${fmt(b.size)}: ${b.tiles.size} tile${b.tiles.size>1?'s':''} → +${fmt(b.gain)}`;
     const s = document.createElement('small');
-    s.textContent = `${Math.round(b.gain/b.tiles.size)} per tile` + (b.diff ? ` · ${b.diff} difficult tile${b.diff>1?'s':''}` : '') + (b.inc ? ` · includes the bridge to the group of ${fmt(b.inc.size)}` : '');
+    s.textContent = `${Math.round(b.gain/b.tiles.size)} per tile` + (b.diff ? ` · ${b.diff} difficult tile${b.diff>1?'s':''}` : '') + (b.inc ? ` · includes the bridge to the cluster of ${fmt(b.inc.size)}` : '');
     d.append(t, s); box.append(d);
     d.onclick = () => fitTiles(b.tiles, z, 16);
     d.ondblclick = () => { b.tiles.forEach(k => ST.planned[z].add(k)); toolInfo(); schedule(); };
@@ -596,7 +596,7 @@ function renderStats(B, A, newT, newYard, linked) {
   if (linked.length) {
     const big = linked.map(i => B.sizes[i]).sort((a,b) => b-a);
     const h = document.createElement('div'); h.className = 'help'; h.style.marginTop = '6px';
-    h.textContent = `${linked.length} group(s) connected to the yard, ${fmt(big.reduce((a,b)=>a+b,0))} tiles:`;
+    h.textContent = `${linked.length} cluster(s) connected to the yard, ${fmt(big.reduce((a,b)=>a+b,0))} tiles:`;
     const ch = document.createElement('div'); ch.className = 'chips';
     big.slice(0, 20).forEach(s => { const c = document.createElement('span'); c.className = 'chip'; c.textContent = fmt(s); ch.append(c); });
     box.append(h, ch);
