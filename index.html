@@ -150,7 +150,7 @@ const K = 262144;
 // tile key = x*K + y
 const MIN_CLUSTER = { 14: 5, 17: 12 }; // a cluster is a group of at least 5 complete squadrats, or 12 complete squadratinhos
 const DEF = {
-  visited:['#6f9fc0',0.30], yard:['#1f7a3a',0.35], newyard:['#00c853',0.55], newtiles:['#ffd400',0.75],
+  visited:['#6f9fc0',0.30], yard:['#1f7a3a',0.35], newyard:['#1b5e20',0.9], newtiles:['#ffd400',0.75],
   second:['#e07b00',0.20], linked:['#ff1744',0.45], uber:['#7b2cbf',1], bridge:['#d500f9',0.55], planned:['#00bcd4',0.65],
   imp:['#d50000',0.55], diff:['#ff9100',0.55], footonly:['#9e9d24',0.6], bikeonly:['#000000',0.55],
   wUntraveled:['#ff0000',0.9], wUntraveledUnpaved:['#ffaa00',0.9], wTraveled:['#00e1ff',0.9], wachievementBoundary:['#666666',0.8], wother:['#888888',0.8]
@@ -431,6 +431,7 @@ try { const b = localStorage.getItem('sqp-base'); if (b && bases[b]) baseName = 
 bases[baseName].addTo(map);
 map.on('baselayerchange', e => { try { localStorage.setItem('sqp-base', e.name); } catch(err) {} });
 
+const HATCH = new Set(['newyard']);
 const TileSetLayer = L.GridLayer.extend({
   initialize(key, opt) { L.GridLayer.prototype.initialize.call(this, Object.assign({ tileSize:256, updateWhenZooming:false }, opt||{})); this.key = key; this.idx = null; this.set = null; this.z = 17; },
   setTiles(set, z) {
@@ -451,6 +452,15 @@ const TileSetLayer = L.GridLayer.extend({
       }
     if (!list.length) return cv;
     ctx.fillStyle = col; ctx.globalAlpha = op;
+    if (HATCH.has(this.key)) {
+      /* diagonal hatches, aligned on global pixels (256 is a multiple of 8) so they run across tiles */
+      ctx.save(); ctx.beginPath();
+      for (const k of list) { const px = Math.round((kx(k)-x0)*p), py = Math.round((ky(k)-y0)*p);
+        ctx.rect(px, py, Math.max(1, Math.round((kx(k)+1-x0)*p)-px), Math.max(1, Math.round((ky(k)+1-y0)*p)-py)); }
+      ctx.clip(); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath();
+      for (let d = 0; d <= 512; d += 8) { ctx.moveTo(d+1, -1); ctx.lineTo(-1, d+1); }
+      ctx.stroke(); ctx.restore();
+    } else
     for (const k of list) { const px = Math.round((kx(k)-x0)*p), py = Math.round((ky(k)-y0)*p);
       ctx.fillRect(px, py, Math.max(1, Math.round((kx(k)+1-x0)*p)-px), Math.max(1, Math.round((ky(k)+1-y0)*p)-py)); }
     if (p >= 2) {
@@ -498,7 +508,7 @@ const WandLayer = L.GridLayer.extend({
 });
 
 const L_ = {};
-['visited','second','yard','linked','newyard','newtiles','imp','diff','footonly','bikeonly','bridge','planned'].forEach((k,i) => { L_[k] = new TileSetLayer(k, { zIndex: 10+i }).addTo(map); });
+['visited','second','yard','linked','newtiles','newyard','imp','diff','footonly','bikeonly','bridge','planned'].forEach((k,i) => { L_[k] = new TileSetLayer(k, { zIndex: 10+i }).addTo(map); });
 const startLayer = L.layerGroup().addTo(map);
 function drawStart() { startLayer.clearLayers(); if (ST.start) L.circleMarker(ST.start, { radius:8, color:'#000', weight:3, fillColor:'#fff', fillOpacity:1, interactive:false }).bindTooltip('Start', { permanent:true, direction:'right' }).addTo(startLayer); }
 const uberLayer = L.layerGroup().addTo(map), labelLayer = L.layerGroup().addTo(map), brLabels = L.layerGroup().addTo(map), gpxLayer = L.layerGroup().addTo(map);
@@ -527,13 +537,14 @@ function renderLegend() {
     c.checked = checked !== undefined ? checked : map.hasLayer(layer);
     c.onchange = onToggle || (() => { if (c.checked) layer.addTo(map); else map.removeLayer(layer); });
     const sw = document.createElement('span'); sw.className = 'sw' + (kind === 'line' ? ' line' : '');
-    sw.style.borderColor = color; if (kind !== 'line') sw.style.background = hexA(color, op);
+    sw.style.borderColor = color; if (kind === 'hatch') sw.style.background = `repeating-linear-gradient(-45deg, ${hexA(color, op)} 0 2px, transparent 2px 5.66px)`;
+    else if (kind !== 'line') sw.style.background = hexA(color, op);
     l.append(c, sw, text); d.append(l);
   };
   const sec = t => { const s = document.createElement('div'); s.className = 'sec'; s.textContent = t; d.append(s); };
   const has = k => L_[k].set && L_[k].set.size;
   sec('Tiles');
-  for (const k of ['visited','yard','second','newtiles','newyard','linked','planned','bridge','imp','diff','footonly','bikeonly']) if (has(k)) row(LABELS[k], COL[k][0], COL[k][1], 'fill', L_[k]);
+  for (const k of ['visited','yard','second','newtiles','newyard','linked','planned','bridge','imp','diff','footonly','bikeonly']) if (has(k)) row(LABELS[k], COL[k][0], COL[k][1], HATCH.has(k) ? 'hatch' : 'fill', L_[k]);
   if (uberLayer.getLayers().length) row('Übersquadrat (dashed: before)', COL.uber[0], 1, 'line', uberLayer);
   if (labelLayer.getLayers().length || brLabels.getLayers().length || ST.gpx.length) sec('Other');
   if (labelLayer.getLayers().length) row('Cluster sizes', '#888888', 0.15, 'fill', labelLayer);
