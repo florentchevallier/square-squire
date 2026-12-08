@@ -49,7 +49,7 @@ then open http://localhost:8000/.
 
 ## Built with
 
-[Leaflet](https://leafletjs.com) and [JSZip](https://stuk.github.io/jszip/). Map backgrounds © OpenStreetMap contributors, CARTO, Esri, OpenTopoMap, CyclOSM.
+[Leaflet](https://leafletjs.com) and [JSZip](https://stuk.github.io/jszip/). Map backgrounds © OpenStreetMap contributors, CyclOSM, OpenTopoMap, Esri.
 
 This project is not affiliated with Squadrats or Wandrer.
 
