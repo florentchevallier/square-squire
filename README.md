@@ -15,8 +15,9 @@ Everything runs in your browser. No file is uploaded anywhere.
 - **Evaluates GPX routes** (tracks, routes or waypoints): for each route alone and for all checked routes together — new tiles, yard before → after, Übersquadrat before → after, and the groups connected to the yard. Toggling a route recomputes everything instantly.
 - **Finds bridges**: for each secondary group, the cheapest set of tiles that would connect it to the yard, with its exact gain. Double-click a bridge to add its tiles to your plan.
 - **Planning by click**: mark tiles as planned and see the gain immediately; export them as GPX waypoints.
-- **Unreachable tiles**: with one or more [Wandrer](https://wandrer.earth) exports (KMZ) loaded, tiles with no OSM way open to bikes or walkers are marked *impossible*, and tiles with only a few metres of way (or a way running along their edge) are marked *difficult*. You can override any tile by hand. Bridges never use impossible tiles and penalise difficult ones.
+- **Unreachable tiles**: with one or more [Wandrer](https://wandrer.earth) exports (KMZ) loaded, tiles with no OSM way open to bikes or walkers are marked *impossible* (only well inside the area actually covered by the export), and tiles with only a few metres of way (or a way running along their edge) are marked *difficult*. You can override any tile by hand. Bridges never use impossible tiles and penalise difficult ones.
 - **Wandrer overlay**: displays one or several Wandrer exports, by category (untraveled, untraveled unpaved, traveled, boundaries).
+- **Legend** on the map, which also turns each layer on and off.
 - **Custom colours and opacity** for every layer.
 - **Remembers your last session**: the names of the last files opened (and, on Chrome/Edge, a link to reopen them in one click) plus your settings, planned tiles and marks. File contents are never stored.
 
