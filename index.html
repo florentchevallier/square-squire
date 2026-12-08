@@ -128,7 +128,7 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
   </details>
 
   <details><summary>How it works</summary>
-    <p class="help">A tile is <b>complete</b> when its 4 neighbours (up, down, left, right) are visited. The <b>yard</b> is the largest connected group of complete tiles; the other groups of at least 5 complete tiles are <b>clusters</b> (smaller groups are ignored). The <b>Übersquadrat</b> is the largest square of visited tiles. A <b>bridge</b> is the cheapest set of tiles found to connect a cluster to the yard; its gain is recomputed exactly. Bridges never use impossible tiles and count each uncertain tile as 3. Apart from those marks, only tile geometry counts: no roads, no access.</p>
+    <p class="help">A tile is <b>complete</b> when its 4 neighbours (up, down, left, right) are visited. The <b>yard</b> is the largest connected group of complete tiles; the other groups are <b>clusters</b> when they have at least 5 complete squadrats or 12 complete squadratinhos (smaller groups are ignored). The <b>Übersquadrat</b> is the largest square of visited tiles. A <b>bridge</b> is the cheapest set of tiles found to connect a cluster to the yard; its gain is recomputed exactly. Bridges never use impossible tiles and count each uncertain tile as 3. Apart from those marks, only tile geometry counts: no roads, no access.</p>
     <p class="help"><b>OSM and CyclOSM backgrounds</b> refuse pages opened as a local file. From a terminal, go to the file's folder and run <code>python3 -m http.server 8000</code>, then open <code>http://localhost:8000/</code>. Hosted online (e.g. GitHub Pages), they work directly.</p>
   </details>
   <div class="foot">
@@ -147,7 +147,8 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
 {
 /* ---------- constants, colours ---------- */
 const K = 262144;
-const MIN_CLUSTER = 5; // a cluster is a group of at least 5 complete tiles // tile key = x*K + y
+// tile key = x*K + y
+const MIN_CLUSTER = { 14: 5, 17: 12 }; // a cluster is a group of at least 5 complete squadrats, or 12 complete squadratinhos
 const DEF = {
   visited:['#6f9fc0',0.30], yard:['#1f7a3a',0.35], newyard:['#00c853',0.55], newtiles:['#ffd400',0.75],
   second:['#e07b00',0.20], linked:['#ff1744',0.45], uber:['#7b2cbf',1], bridge:['#d500f9',0.55], planned:['#00bcd4',0.65],
@@ -584,7 +585,7 @@ function recompute() {
   ST.after = A;
   const newYard = new Set(); for (const k of A.yard) if (!B.yard.has(k)) newYard.add(k);
   const linked = [], linkedSet = new Set();
-  if (A !== B) for (let i = 1; i < B.sizes.length; i++) if (i !== B.yardId && B.sizes[i] >= MIN_CLUSTER && A.yard.has(B.rep[i])) linked.push(i);
+  if (A !== B) for (let i = 1; i < B.sizes.length; i++) if (i !== B.yardId && B.sizes[i] >= MIN_CLUSTER[z] && A.yard.has(B.rep[i])) linked.push(i);
   if (linked.length) { const ls = new Set(linked); for (const [k,l] of B.lab) if (ls.has(l)) linkedSet.add(k); }
   const thr = ST.thr[z], sec = new Set();
   for (const [k,l] of A.lab) if (l !== A.yardId && A.sizes[l] >= thr) sec.add(k);
@@ -895,7 +896,8 @@ showMode();
 /* ---------- controls ---------- */
 $('lvl').onclick = e => { const z = +e.target.dataset.z; if (!z) return; ST.z = z;
   [...$('lvl').children].forEach(b => b.classList.toggle('on', +b.dataset.z === z));
-  $('thr').value = ST.thr[z]; $('thrv').textContent = ST.thr[z]; toolInfo(); renderGpx(); schedule(); };
+  showThr(); toolInfo(); renderGpx(); schedule(); };
+function showThr() { const z = ST.z; ST.thr[z] = Math.max(MIN_CLUSTER[z], +ST.thr[z]); $('thr').min = MIN_CLUSTER[z]; $('thr').value = ST.thr[z]; $('thrv').textContent = ST.thr[z]; }
 $('thr').oninput = () => { ST.thr[ST.z] = +$('thr').value; $('thrv').textContent = $('thr').value; schedule(); };
 $('wz').oninput = () => { $('wzv').textContent = $('wz').value; ST.wand.forEach(w => w.layer.redraw()); saveSettings(); };
 $('brBtn').onclick = () => { msg('Computing bridges…'); setTimeout(() => { runBridges(); msg(''); }, 20); };
@@ -1019,13 +1021,13 @@ async function restore() {
   for (const f of ST.files) fidSeq = Math.max(fidSeq, (f.fid||0)+1);
   if (s) {
     if (s.mode) { ST.mode = s.mode; showMode(); }
-    ST.thr = s.thr || ST.thr; for (const k in ST.thr) ST.thr[k] = Math.max(MIN_CLUSTER, +ST.thr[k]); $('wz').value = s.wz || 10; $('wzv').textContent = $('wz').value; $('dthr').value = (s.dthr == null || s.dthr === 40) ? 12 : s.dthr; // 40 m was the old default $('autoBr').checked = s.autoBr !== false;
+    ST.thr = s.thr || ST.thr; for (const k in ST.thr) ST.thr[k] = Math.max(MIN_CLUSTER[k] || 5, +ST.thr[k]); $('wz').value = s.wz || 10; $('wzv').textContent = $('wz').value; $('dthr').value = (s.dthr == null || s.dthr === 40) ? 12 : s.dthr; // 40 m was the old default $('autoBr').checked = s.autoBr !== false;
     const de = (o, mk) => ({ 14: mk(o?.[14]||[]), 17: mk(o?.[17]||[]) });
     ST.planned = de(s.planned, a => new Set(a)); ST.marks = de(s.marks, a => new Map(a));
     ST.order = de(s.order, a => a); ST.start = s.start || null; drawStart(); if (s.ordersel) $('order').value = s.ordersel;
     ST.auto = s.autoV === DETECT_V ? de(s.auto, a => new Map(a)) : { 14:new Map(), 17:new Map() }; // older detections are discarded
     if (s.z) { ST.z = s.z; [...$('lvl').children].forEach(b => b.classList.toggle('on', +b.dataset.z === ST.z)); }
-    $('thr').value = ST.thr[ST.z]; $('thrv').textContent = ST.thr[ST.z];
+    showThr();
     if (ST.auto[ST.z].size) ST.detectNote = 'Detection remembered from your last visit: run it again after loading new Wandrer exports.';
     toolInfo(); drawMarks(); L_.planned.setTiles(ST.planned[ST.z], ST.z);
   }
@@ -1119,7 +1121,7 @@ function addWandrer(name, txt, fid) {
   saveSettings();
 }
 
-renderColors(); toolInfo();
+renderColors(); toolInfo(); showThr();
 if (new Date().getMonth() === 11) { $('mascot').src = 'assets/santa-192.png'; $('mascot').alt = 'Santa Clus³, the December mascot'; }
 fetch('https://api.github.com/repos/florentchevallier/square-squire/commits/main').then(r => r.ok ? r.json() : null).then(c => {
   if (!c || !c.sha) return; const a = $('buildLink'); a.textContent = c.sha.slice(0, 7); a.href = c.html_url; $('build').hidden = false;
