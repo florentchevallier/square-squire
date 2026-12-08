@@ -87,7 +87,7 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
 
   <h2>Unreachable tiles</h2>
   <div class="row"><span class="grow">Planning a</span><div class="seg" id="mode"><button data-m="bike">Ride</button><button data-m="foot">Walk / run</button><button data-m="any">Any</button></div></div>
-  <div class="help">From the loaded Wandrer exports, bike and foot ones separately (OSM ways open to bikes or to walkers): a tile with no way at all is <b class="ko">impossible</b>; a tile with only a few metres of way, or with a way running along its edge, is <b class="warn">difficult</b> (not certain). On a ride, a tile reachable only on foot is shown as <b style="color:#8e24aa">foot only</b>: reachable, but you will have to walk (it counts as difficult for bridges); on foot, the same goes for <b style="color:#00897b">bike only</b> tiles. With <i>Any</i>, those are shown for information only. Each Wandrer export is bike or foot according to its name (you can change it in the Wandrer list). Only unvisited tiles within 3 tiles of your visited area, and well inside the area where the exports actually contain ways (about 1.5 km from its edge), are checked. Your manual marks always win.</div>
+  <div class="help">From the loaded Wandrer exports, bike and foot ones separately (OSM ways open to bikes or to walkers): a tile with no way at all is <b class="ko">impossible</b>; a tile with only a few metres of way, or with a way running along its edge, is <b class="warn">difficult</b> (not certain). On a ride, a tile reachable only on foot is shown as <b style="color:#7a7a10">foot only</b>: reachable, but you will have to walk (it counts as difficult for bridges); on foot, the same goes for <b style="color:#000">bike only</b> tiles. With <i>Any</i>, those are shown for information only. Each Wandrer export is bike or foot according to its name (you can change it in the Wandrer list). Only unvisited tiles within 3 tiles of your visited area, and well inside the area where the exports actually contain ways (about 1.5 km from its edge), are checked. Your manual marks always win.</div>
   <div class="row"><span class="grow">Difficult below</span><input type="number" id="dthr" min="0" step="10" value="40"> m <span class="help">(× 8 on Squadrats)</span></div>
   <div class="row"><button class="btn" id="detect">Detect from Wandrer</button><button class="btn" id="clearAuto">Clear detection</button></div>
   <div class="help" id="detectInfo"></div>
@@ -124,12 +124,15 @@ const K = 262144; // tile key = x*K + y
 const DEF = {
   visited:['#6f9fc0',0.30], yard:['#1f7a3a',0.35], newyard:['#00c853',0.55], newtiles:['#ffd400',0.75],
   second:['#e07b00',0.20], linked:['#ff1744',0.45], uber:['#7b2cbf',1], bridge:['#d500f9',0.55], planned:['#00bcd4',0.65],
-  imp:['#d50000',0.55], diff:['#ff9100',0.55], footonly:['#8e24aa',0.55], bikeonly:['#00897b',0.55],
+  imp:['#d50000',0.55], diff:['#ff9100',0.55], footonly:['#9e9d24',0.6], bikeonly:['#000000',0.55],
   wUntraveled:['#ff0000',0.9], wUntraveledUnpaved:['#ffaa00',0.9], wTraveled:['#00e1ff',0.9], wachievementBoundary:['#666666',0.8], wother:['#888888',0.8]
 };
 const LABELS = {visited:'Visited tiles',yard:'Current yard',newyard:'Yard gained',newtiles:'New tiles (GPX/planned)',second:'Clusters',linked:'Clusters connected',uber:'Übersquadrat',bridge:'Bridges',planned:'Planned tiles',imp:'Impossible tiles',diff:'Difficult tiles',footonly:'Foot only',bikeonly:'Bike only',wUntraveled:'Wandrer: untraveled',wUntraveledUnpaved:'Wandrer: untraveled, unpaved',wTraveled:'Wandrer: traveled',wachievementBoundary:'Wandrer: boundaries',wother:'Wandrer: other'};
 let COL = JSON.parse(JSON.stringify(DEF));
 try { const s = JSON.parse(localStorage.getItem('sqp-colors')||'null'); if (s) for (const k in s) if (COL[k]) COL[k] = s[k]; } catch(e) {}
+// first defaults for foot/bike only were too close to the bridges: move saved old defaults to the new ones
+if (COL.footonly[0] === '#8e24aa') COL.footonly = DEF.footonly.slice();
+if (COL.bikeonly[0] === '#00897b') COL.bikeonly = DEF.bikeonly.slice();
 const saveCol = () => { try { localStorage.setItem('sqp-colors', JSON.stringify(COL)); } catch(e) {} };
 
 /* ---------- state ---------- */
