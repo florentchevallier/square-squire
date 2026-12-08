@@ -86,7 +86,7 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
   <div class="row"><button class="btn" id="planClear">Clear planned</button><button class="btn" id="planExport">Export planned as GPX</button></div>
 
   <h2>Unreachable tiles</h2>
-  <div class="help">From the loaded Wandrer exports (OSM ways open to bikes or walkers): a tile with no way at all is marked <b class="ko">impossible</b>; a tile with only a few metres of way, or with a way running along its edge, is marked <b class="warn">difficult</b> (not certain). Only unvisited tiles within 3 tiles of your visited area, and well inside the Wandrer coverage (not on its edge), are checked. Your manual marks always win.</div>
+  <div class="help">From the loaded Wandrer exports (OSM ways open to bikes or walkers): a tile with no way at all is marked <b class="ko">impossible</b>; a tile with only a few metres of way, or with a way running along its edge, is marked <b class="warn">difficult</b> (not certain). Only unvisited tiles within 3 tiles of your visited area, and well inside the area where the Wandrer exports actually contain ways (about 1.5 km from its edge), are checked. Your manual marks always win.</div>
   <div class="row"><span class="grow">Difficult below</span><input type="number" id="dthr" min="0" step="10" value="40"> m <span class="help">(× 8 on Squadrats)</span></div>
   <div class="row"><button class="btn" id="detect">Detect from Wandrer</button><button class="btn" id="clearAuto">Clear detection</button></div>
   <div class="help" id="detectInfo"></div>
@@ -357,16 +357,15 @@ function wandrerProfile(z) {
       }
     }
     for (const [k,v] of lenW) len.set(k, (len.get(k)||0) + v);
-    // coverage: Wandrer exports also draw neighbouring boundaries without their ways,
-    // so a boundary counts only if at least 25% of its tiles actually contain ways
-    let used = 0;
-    if (w.bounds.length) for (const rings of w.bounds) {
-      const S = new Set(); rasterizePoly(rings, z, S); if (!S.size) continue;
-      let hit = 0; for (const k of S) if (lenW.has(k)) hit++;
-      if (hit / S.size >= 0.25) { used++; for (const k of S) cover.add(k); }
-    }
-    if (!used) { const N = 4096, f = n/N; for (const key of w.idx.keys()) { const cx = Math.floor(key/N), cy = key%N; if (f >= 1) for (let x = cx*f; x < (cx+1)*f; x++) for (let y = cy*f; y < (cy+1)*f; y++) cover.add(x*K+y); } }
   }
+  // coverage from the ways themselves (exports are clipped to an area, and their boundaries are not reliable):
+  // a tile is covered when its block of 8x8 tiles and the 8 surrounding blocks all contain ways
+  const blocks = new Set();
+  for (const k of len.keys()) blocks.add((kx(k)>>3)*K + (ky(k)>>3));
+  const okBlock = new Map();
+  const blockOk = b => { let v = okBlock.get(b); if (v === undefined) { v = true;
+    for (let dx = -1; dx <= 1 && v; dx++) for (let dy = -1; dy <= 1; dy++) if (!blocks.has(b+dx*K+dy)) { v = false; break; } okBlock.set(b, v); } return v; };
+  cover.has = k => blockOk((kx(k)>>3)*K + (ky(k)>>3));
   return { len, near, cover };
 }
 
@@ -701,6 +700,7 @@ $('planExport').onclick = () => {
 };
 
 /* ---------- unreachable detection ---------- */
+const DETECT_V = 3; // bump when the detection rules change, so remembered results are discarded
 function detect() {
   const z = ST.z, B = baseOf(z);
   if (!B) { $('detectInfo').textContent = 'Load a Squadrats export first.'; return; }
@@ -769,7 +769,7 @@ function saveSettings() {
   saveT = setTimeout(() => {
     const ser = m => ({ 14: [...m[14]], 17: [...m[17]] });
     const s = { z: ST.z, thr: ST.thr, wz: +$('wz').value, dthr: +$('dthr').value, autoBr: $('autoBr').checked,
-      planned: ser(ST.planned), marks: ser(ST.marks), auto: ser(ST.auto),
+      planned: ser(ST.planned), marks: ser(ST.marks), auto: ser(ST.auto), autoV: DETECT_V,
       gpx: ST.gpx.map(g => ({ name: g.file, on: g.on, color: g.color })), wand: ST.wand.map(w => ({ name: w.file, on: w.on, show: w.show })) };
     // keep the settings of listed files that are not reopened yet
     const keep = (prev, cur, kind) => cur.concat((prev||[]).filter(p => !cur.some(c => c.name === p.name) && ST.files.some(f => f.kind === kind && f.name === p.name)));
@@ -844,7 +844,8 @@ async function restore() {
   if (s) {
     ST.thr = s.thr || ST.thr; $('wz').value = s.wz || 10; $('wzv').textContent = $('wz').value; $('dthr').value = s.dthr ?? 40; $('autoBr').checked = s.autoBr !== false;
     const de = (o, mk) => ({ 14: mk(o?.[14]||[]), 17: mk(o?.[17]||[]) });
-    ST.planned = de(s.planned, a => new Set(a)); ST.marks = de(s.marks, a => new Map(a)); ST.auto = de(s.auto, a => new Map(a));
+    ST.planned = de(s.planned, a => new Set(a)); ST.marks = de(s.marks, a => new Map(a));
+    ST.auto = s.autoV === DETECT_V ? de(s.auto, a => new Map(a)) : { 14:new Map(), 17:new Map() }; // older detections are discarded
     if (s.z) { ST.z = s.z; [...$('lvl').children].forEach(b => b.classList.toggle('on', +b.dataset.z === ST.z)); }
     $('thr').value = ST.thr[ST.z]; $('thrv').textContent = ST.thr[ST.z];
     let nx = 0, nd = 0; for (const v of ST.auto[ST.z].values()) v === 'x' ? nx++ : nd++;
