@@ -853,6 +853,10 @@ async function restore() {
     toolInfo(); drawMarks(); L_.planned.setTiles(ST.planned[ST.z], ST.z);
   }
   renderLast();
+  // files whose read permission Chrome already keeps ("allow on every visit") reopen by themselves
+  const auto = [];
+  for (const f of ST.files) if (f.handle && f.handle.queryPermission) { try { if (await f.handle.queryPermission({ mode:'read' }) === 'granted') auto.push(f); } catch(e) {} }
+  if (auto.length) await reopen(auto);
 }
 
 /* ---------- loading ---------- */
