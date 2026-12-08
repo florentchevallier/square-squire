@@ -81,9 +81,12 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
   <div id="gpxs" class="help">None.</div>
 
   <h2>Click tool</h2>
-  <div class="seg" id="tool"><button data-t="" class="on">Off</button><button data-t="plan">Planned</button><button data-t="x">Impossible</button><button data-t="d">Difficult</button><button data-t="f">Foot only</button><button data-t="b">Bike only</button><button data-t="ok">Reachable</button></div>
+  <div class="seg" id="tool"><button data-t="" class="on">Off</button><button data-t="plan">Planned</button><button data-t="x">Impossible</button><button data-t="d">Difficult</button><button data-t="f">Foot only</button><button data-t="b">Bike only</button><button data-t="ok">Reachable</button><button data-t="start">Start point</button></div>
   <div class="help" id="toolInfo" style="margin-top:4px"></div>
-  <div class="row"><button class="btn" id="planClear">Clear planned</button><button class="btn" id="planExport">Export planned as GPX</button></div>
+  <div class="row"><button class="btn" id="planClear">Clear planned</button><button class="btn" id="startClear">Clear start</button></div>
+  <div class="row"><span class="grow">Export order</span><select id="order"><option value="loop">Shortest loop</option><option value="path">Shortest one-way</option><option value="click">As clicked</option></select></div>
+  <div class="row"><button class="btn" id="planExport">Export planned as GPX</button></div>
+  <div class="help">The GPX lists the planned tiles as waypoints, in visiting order (from the start point if you set one, as the crow flies), ready to import into a route planner such as Komoot. With a Wandrer export loaded, each waypoint is put on the way nearest to the tile centre (bike or foot ways, following “Planning a”).</div>
 
   <h2>Unreachable tiles</h2>
   <div class="row"><span class="grow">Planning a</span><div class="seg" id="mode"><button data-m="bike">Ride</button><button data-m="foot">Walk / run</button><button data-m="any">Any</button></div></div>
@@ -136,7 +139,7 @@ if (COL.bikeonly[0] === '#00897b') COL.bikeonly = DEF.bikeonly.slice();
 const saveCol = () => { try { localStorage.setItem('sqp-colors', JSON.stringify(COL)); } catch(e) {} };
 
 /* ---------- state ---------- */
-const ST = { mode:'bike', z:17, sq:null, gpx:[], wand:[], planned:{14:new Set(),17:new Set()}, marks:{14:new Map(),17:new Map()}, auto:{14:new Map(),17:new Map()},
+const ST = { start:null, order:{14:[],17:[]}, mode:'bike', z:17, sq:null, gpx:[], wand:[], planned:{14:new Set(),17:new Set()}, marks:{14:new Map(),17:new Map()}, auto:{14:new Map(),17:new Map()},
   tool:'', thr:{14:10,17:20}, base:{}, after:null, bridges:[], files:[], restoring:false };
 const $ = id => document.getElementById(id);
 const msg = t => { $('msg').textContent = t; };
@@ -463,6 +466,8 @@ const WandLayer = L.GridLayer.extend({
 
 const L_ = {};
 ['visited','second','yard','linked','newyard','newtiles','imp','diff','footonly','bikeonly','bridge','planned'].forEach((k,i) => { L_[k] = new TileSetLayer(k, { zIndex: 10+i }).addTo(map); });
+const startLayer = L.layerGroup().addTo(map);
+function drawStart() { startLayer.clearLayers(); if (ST.start) L.circleMarker(ST.start, { radius:8, color:'#000', weight:3, fillColor:'#fff', fillOpacity:1, interactive:false }).bindTooltip('Start', { permanent:true, direction:'right' }).addTo(startLayer); }
 const uberLayer = L.layerGroup().addTo(map), labelLayer = L.layerGroup().addTo(map), brLabels = L.layerGroup().addTo(map), gpxLayer = L.layerGroup().addTo(map);
 L.control.layers(bases, null, { collapsed:true }).addTo(map);
 
@@ -593,7 +598,7 @@ function runBridges() {
     s.textContent = `${Math.round(b.gain/b.tiles.size)} per tile` + (b.diff ? ` · ${b.diff} difficult tile${b.diff>1?'s':''}` : '') + (b.inc ? ` · includes the bridge to the cluster of ${fmt(b.inc.size)}` : '');
     d.append(t, s); box.append(d);
     d.onclick = () => fitTiles(b.tiles, z, 16);
-    d.ondblclick = () => { b.tiles.forEach(k => ST.planned[z].add(k)); toolInfo(); schedule(); };
+    d.ondblclick = () => { b.tiles.forEach(k => { if (!ST.planned[z].has(k)) { ST.planned[z].add(k); ST.order[z].push(k); } }); toolInfo(); schedule(); };
     const k0 = [...b.tiles].find(k => !labeled.has(k));
     if (k0 !== undefined) { b.tiles.forEach(k => labeled.add(k)); addLabel(kx(k0)+0.5, ky(k0)+0.5, z, `bridge → ${fmt(b.size)}: +${fmt(b.gain)}`, 'br', brLabels); }
   }
@@ -698,7 +703,8 @@ function refreshStyles() {
 const TOOL_HELP = { '':'Pick a tool, then click tiles on the map.', plan:'Click a tile to add or remove it from the planned tiles.',
   x:'Click a tile to mark it impossible (click again to remove the mark).', d:'Click a tile to mark it difficult (click again to remove the mark).',
   f:'Click a tile to mark it reachable on foot only (click again to remove the mark).', b:'Click a tile to mark it reachable by bike only (click again to remove the mark).',
-  ok:'Click a tile to mark it reachable: it overrides the automatic detection.' };
+  ok:'Click a tile to mark it reachable: it overrides the automatic detection.',
+  start:'Click the map to set where the exported route starts (and ends, for a loop).' };
 function toolInfo() {
   const z = ST.z, n = ST.planned[z].size, m = ST.marks[z].size;
   $('toolInfo').textContent = TOOL_HELP[ST.tool] + ` ${n} planned, ${m} manual mark(s) at this level.`;
@@ -706,19 +712,87 @@ function toolInfo() {
 $('tool').onclick = e => { const b = e.target.closest('button'); if (!b) return; ST.tool = b.dataset.t;
   [...$('tool').children].forEach(x => x.classList.toggle('on', x === b)); map.getContainer().style.cursor = ST.tool ? 'crosshair' : ''; toolInfo(); };
 map.on('click', e => {
-  if (!ST.tool || !ST.sq) return;
+  if (!ST.tool || (!ST.sq && ST.tool !== 'start')) return;
   const z = ST.z, k = Math.floor(lon2x(e.latlng.lng,z))*K + Math.floor(lat2y(e.latlng.lat,z));
-  if (ST.tool === 'plan') { if (ST.planned[z].has(k)) ST.planned[z].delete(k); else ST.planned[z].add(k); }
+  if (ST.tool === 'start') { ST.start = [e.latlng.lat, e.latlng.lng]; drawStart(); saveSettings(); return; }
+  if (ST.tool === 'plan') { if (ST.planned[z].has(k)) { ST.planned[z].delete(k); ST.order[z] = ST.order[z].filter(x => x !== k); } else { ST.planned[z].add(k); ST.order[z].push(k); } }
   else { if (ST.marks[z].get(k) === ST.tool) ST.marks[z].delete(k); else ST.marks[z].set(k, ST.tool); }
   toolInfo(); schedule();
 });
-$('planClear').onclick = () => { ST.planned[ST.z].clear(); toolInfo(); schedule(); };
+$('planClear').onclick = () => { ST.planned[ST.z].clear(); ST.order[ST.z] = []; toolInfo(); schedule(); };
+$('startClear').onclick = () => { ST.start = null; drawStart(); saveSettings(); };
+$('order').onchange = () => saveSettings();
+
+/* point on the nearest Wandrer way inside tile k (level z), or null */
+function snapToWay(k, z) {
+  const n = Math.pow(2, z), x0 = kx(k)/n, y0 = ky(k)/n, x1 = (kx(k)+1)/n, y1 = (ky(k)+1)/n, cx = (x0+x1)/2, cy = (y0+y1)/2;
+  const files = ST.wand.filter(w => w.on && (ST.mode === 'any' || w.mode === 'unknown' || w.mode === ST.mode));
+  let best = null, bd = Infinity; const N = 4096;
+  for (const w of files) {
+    const seen = new Set();
+    for (let gx = Math.floor(x0*N); gx <= Math.floor(x1*N); gx++) for (let gy = Math.floor(y0*N); gy <= Math.floor(y1*N); gy++) {
+      for (const l of w.idx.get(gx*N+gy) || []) {
+        if (l.cat === 'achievementBoundary' || seen.has(l)) continue; seen.add(l);
+        const f = l.f;
+        for (let i = 0; i+3 < f.length; i += 2) {
+          // clip the segment to the tile (Liang-Barsky), then take its point nearest to the centre
+          let ax = f[i], ay = f[i+1]; const dx = f[i+2]-ax, dy = f[i+3]-ay; let t0 = 0, t1 = 1, ok = true;
+          for (const [p, q] of [[-dx, ax-x0], [dx, x1-ax], [-dy, ay-y0], [dy, y1-ay]]) {
+            if (p === 0) { if (q < 0) { ok = false; break; } continue; }
+            const r = q/p; if (p < 0) { if (r > t1) { ok = false; break; } if (r > t0) t0 = r; } else { if (r < t0) { ok = false; break; } if (r < t1) t1 = r; }
+          }
+          if (!ok) continue;
+          const L2 = dx*dx+dy*dy; let t = L2 ? ((cx-ax)*dx+(cy-ay)*dy)/L2 : 0; t = Math.max(t0, Math.min(t1, t));
+          const px = ax+dx*t, py = ay+dy*t, d = (px-cx)**2+(py-cy)**2;
+          if (d < bd) { bd = d; best = [px, py]; }
+        }
+      }
+    }
+  }
+  if (!best) return null;
+  return [180/Math.PI*Math.atan(Math.sinh(Math.PI*(1-2*best[1]))), best[0]*360-180];
+}
+
+/* visiting order: nearest neighbour then 2-opt, as the crow flies */
+function orderPoints(pts, start, loop) {
+  const nodes = start ? [start, ...pts] : pts.slice(), n = nodes.length;
+  if (n < 3) return pts;
+  const c = Math.cos(nodes[0][0]*Math.PI/180), D = (a,b) => Math.hypot(a[0]-b[0], (a[1]-b[1])*c);
+  const len = r => { let s = 0; for (let i = 1; i < r.length; i++) s += D(nodes[r[i-1]], nodes[r[i]]); return loop ? s + D(nodes[r[r.length-1]], nodes[r[0]]) : s; };
+  const firsts = start ? [0] : [...Array(n).keys()];
+  let bestR = null, bestL = Infinity;
+  for (const f of firsts) {
+    const r = [f], left = new Set([...Array(n).keys()].filter(i => i !== f));
+    while (left.size) { let bi = -1, bdist = Infinity; for (const i of left) { const d = D(nodes[r[r.length-1]], nodes[i]); if (d < bdist) { bdist = d; bi = i; } } r.push(bi); left.delete(bi); }
+    // 2-opt
+    for (let improved = true, guard = 0; improved && guard < 50; guard++) {
+      improved = false;
+      for (let i = 1; i < n-1; i++) for (let j = i+1; j < n; j++) {
+        const cand = r.slice(0, i).concat(r.slice(i, j+1).reverse(), r.slice(j+1));
+        if (len(cand) < len(r) - 1e-12) { r.splice(0, n, ...cand); improved = true; }
+      }
+    }
+    const l = len(r); if (l < bestL) { bestL = l; bestR = r; }
+    if (!loop && !start && n > 40) break; // keep it fast on big plans
+  }
+  return bestR.filter(i => !start || i !== 0).map(i => nodes[i]);
+}
+
 $('planExport').onclick = () => {
-  const z = ST.z, pts = [...ST.planned[z]];
-  if (!pts.length) { msg('No planned tile to export.'); return; }
-  const w = pts.map((k,i) => `<wpt lat="${y2lat(ky(k)+0.5,z).toFixed(6)}" lon="${x2lon(kx(k)+0.5,z).toFixed(6)}"><name>Tile ${i+1}</name></wpt>`).join('\n');
+  const z = ST.z, keys = ST.order[z].filter(k => ST.planned[z].has(k)).concat([...ST.planned[z]].filter(k => !ST.order[z].includes(k)));
+  if (!keys.length) { msg('No planned tile to export.'); return; }
+  let snapped = 0;
+  const pts = keys.map(k => { const p = snapToWay(k, z); if (p) { snapped++; return p; } return [y2lat(ky(k)+0.5,z), x2lon(kx(k)+0.5,z)]; });
+  const mode = $('order').value, loop = mode === 'loop';
+  const seq = mode === 'click' ? pts : orderPoints(pts, ST.start, loop);
+  const all = [];
+  if (ST.start) all.push([ST.start, 'Start']);
+  seq.forEach((p, i) => all.push([p, `Tile ${i+1}`]));
+  if (ST.start && loop) all.push([ST.start, 'Finish']);
+  const w = all.map(([p, name]) => `<wpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}"><name>${name}</name></wpt>`).join('\n');
   const blob = new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="The Square Squire" xmlns="http://www.topografix.com/GPX/1/1">\n${w}\n</gpx>`], { type:'application/gpx+xml' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `planned-tiles-z${z}.gpx`; a.click();
+  msg(`Exported ${keys.length} tile(s)` + (ST.wand.length ? `, ${snapped} placed on a way` : '') + '.');
 };
 
 /* ---------- unreachable detection ---------- */
@@ -811,7 +885,7 @@ function saveSettings() {
   saveT = setTimeout(() => {
     const ser = m => ({ 14: [...m[14]], 17: [...m[17]] });
     const s = { z: ST.z, thr: ST.thr, wz: +$('wz').value, dthr: +$('dthr').value, autoBr: $('autoBr').checked,
-      planned: ser(ST.planned), marks: ser(ST.marks), auto: ser(ST.auto), autoV: DETECT_V,
+      planned: ser(ST.planned), order: ST.order, start: ST.start, ordersel: $('order').value, marks: ser(ST.marks), auto: ser(ST.auto), autoV: DETECT_V,
       gpx: ST.gpx.map(g => ({ name: g.file, on: g.on, color: g.color })), wand: ST.wand.map(w => ({ name: w.file, on: w.on, show: w.show, mode: w.mode })), mode: ST.mode };
     // keep the settings of listed files that are not reopened yet
     const keep = (prev, cur, kind) => cur.concat((prev||[]).filter(p => !cur.some(c => c.name === p.name) && ST.files.some(f => f.kind === kind && f.name === p.name)));
@@ -897,6 +971,7 @@ async function restore() {
     ST.thr = s.thr || ST.thr; $('wz').value = s.wz || 10; $('wzv').textContent = $('wz').value; $('dthr').value = s.dthr ?? 40; $('autoBr').checked = s.autoBr !== false;
     const de = (o, mk) => ({ 14: mk(o?.[14]||[]), 17: mk(o?.[17]||[]) });
     ST.planned = de(s.planned, a => new Set(a)); ST.marks = de(s.marks, a => new Map(a));
+    ST.order = de(s.order, a => a); ST.start = s.start || null; drawStart(); if (s.ordersel) $('order').value = s.ordersel;
     ST.auto = s.autoV === DETECT_V ? de(s.auto, a => new Map(a)) : { 14:new Map(), 17:new Map() }; // older detections are discarded
     if (s.z) { ST.z = s.z; [...$('lvl').children].forEach(b => b.classList.toggle('on', +b.dataset.z === ST.z)); }
     $('thr').value = ST.thr[ST.z]; $('thrv').textContent = ST.thr[ST.z];
