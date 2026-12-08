@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Square Squire</title>
+<link rel="icon" type="image/png" sizes="32x32" href="assets/logo-32.png">
+<link rel="icon" type="image/png" sizes="512x512" href="assets/logo-512.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{--bg:#f6f5f2;--panel:#fff;--ink:#1d1d1b;--mute:#6b6a66;--line:#e2e0da;--acc:#1f7a3a}
@@ -41,6 +44,15 @@ details summary{cursor:pointer;color:var(--mute);font-weight:600;font-size:13px;
 .lbl{background:rgba(255,255,255,.85);border:1px solid #888;border-radius:4px;padding:0 4px;font:600 11px system-ui;white-space:nowrap;color:#222}
 .lbl.br{border-color:#d500f9;color:#8e00a8}
 .help{font-size:12px;color:var(--mute)}
+label.cat{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;margin:2px 12px 2px 0}
+.head{display:flex;gap:12px;align-items:center}.head img{width:84px;height:84px;flex:none;object-fit:contain}
+.foot{margin-top:28px;padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--mute);text-align:center;line-height:1.7}
+.foot a{color:var(--mute)}
+.foot .footlogo{margin-bottom:6px}.foot .footlogo img{width:84px;height:84px;object-fit:contain;display:block;margin:0 auto}
+.maplogo{position:relative;background:#fff;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.25);padding:4px;line-height:0}.maplogo img{width:44px;height:44px}
+.maplogo .tip{visibility:hidden;opacity:0;transition:opacity .15s,visibility 0s .4s;position:absolute;right:100%;top:0;margin-right:8px;background:#fff;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.25);padding:8px 10px;font:12px/1.5 system-ui,sans-serif;white-space:nowrap;color:#1d1d1b}
+.maplogo .tip::after{content:'';position:absolute;top:0;left:100%;width:12px;height:100%}
+.maplogo:hover .tip{visibility:visible;opacity:1;transition:opacity .15s,visibility 0s}
 .legend{background:#fff;padding:6px 10px 8px;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);font:12px/1.5 system-ui,sans-serif;max-height:60vh;overflow-y:auto;min-width:170px}
 .legend .lh{font-weight:600;cursor:pointer;user-select:none;display:flex;justify-content:space-between;gap:12px}
 .legend label{display:flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
@@ -55,9 +67,14 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
 <body>
 <div id="app">
 <aside id="side">
-  <h1>The Square Squire</h1>
-  <div class="help" style="margin-bottom:4px">A ride planner for Squadrats.</div>
-  <div class="help">Everything is computed in your browser; no file is uploaded anywhere.</div>
+  <div class="head">
+    <img id="mascot" src="assets/mascot-192.png" alt="The Square Squire mascot">
+    <div>
+      <h1>The Square Squire</h1>
+      <div class="help" style="margin-bottom:4px">A ride planner for Squadrats.</div>
+      <div class="help">Everything is computed in your browser; no file is uploaded anywhere.</div>
+    </div>
+  </div>
 
   <h2>Files</h2>
   <div class="drop" id="drop">Drop here: Squadrats export (.kml), routes (.gpx), Wandrer exports (.kmz)<br><u>or click to choose</u></div>
@@ -81,7 +98,7 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
   <div id="gpxs" class="help">None.</div>
 
   <h2>Click tool</h2>
-  <div class="seg" id="tool"><button data-t="" class="on">Off</button><button data-t="plan">Planned</button><button data-t="x">Impossible</button><button data-t="d">Difficult</button><button data-t="f">Foot only</button><button data-t="b">Bike only</button><button data-t="ok">Reachable</button><button data-t="start">Start point</button></div>
+  <div class="seg" id="tool"><button data-t="" class="on">Off</button><button data-t="plan">Planned</button><button data-t="x">Impossible</button><button data-t="d">Uncertain</button><button data-t="f">Foot only</button><button data-t="b">Bike only</button><button data-t="ok">Reachable</button><button data-t="start">Start point</button></div>
   <div class="help" id="toolInfo" style="margin-top:4px"></div>
   <div class="row"><button class="btn" id="planClear">Clear planned</button><button class="btn" id="startClear">Clear start</button></div>
   <div class="row"><span class="grow">Export order</span><select id="order"><option value="loop">Shortest loop</option><option value="path">Shortest one-way</option><option value="click">As clicked</option></select></div>
@@ -90,14 +107,14 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
 
   <h2>Unreachable tiles</h2>
   <div class="row"><span class="grow">Planning a</span><div class="seg" id="mode"><button data-m="bike">Ride</button><button data-m="foot">Walk / run</button><button data-m="any">Any</button></div></div>
-  <div class="help">From the loaded Wandrer exports, bike and foot ones separately (OSM ways open to bikes or to walkers): a tile with no way at all is <b class="ko">impossible</b>; a tile with only a few metres of way, or with a way running along its edge, is <b class="warn">difficult</b> (not certain). On a ride, a tile reachable only on foot is shown as <b style="color:#7a7a10">foot only</b>: reachable, but you will have to walk (it counts as difficult for bridges); on foot, the same goes for <b style="color:#000">bike only</b> tiles. With <i>Any</i>, those are shown for information only. Each Wandrer export is bike or foot according to its name (you can change it in the Wandrer list). Only unvisited tiles within 3 tiles of your visited area, and well inside the area where the exports actually contain ways (about 1.5 km from its edge), are checked. Your manual marks always win.</div>
-  <div class="row"><span class="grow">Difficult below</span><input type="number" id="dthr" min="0" step="10" value="40"> m <span class="help">(× 8 on Squadrats)</span></div>
+  <div class="help">From the loaded Wandrer exports, bike and foot ones separately (OSM ways open to bikes or to walkers): a tile with no way at all is <b class="ko">impossible</b>; a tile where a way only cuts a corner (less than the threshold below) or only runs along its edge is <b class="warn">uncertain</b>: the visit depends on a little GPS luck. On a ride, a tile reachable only on foot is shown as <b style="color:#7a7a10">foot only</b>: reachable, but you will have to walk (it counts as uncertain for bridges); on foot, the same goes for <b style="color:#000">bike only</b> tiles. With <i>Any</i>, those are shown for information only. Each Wandrer export is bike or foot according to its name (you can change it in the Wandrer list). Only unvisited tiles within 3 tiles of your visited area, and well inside the area where the exports actually contain ways (about 1.5 km from its edge), are checked. Your manual marks always win.</div>
+  <div class="row"><span class="grow">Uncertain below</span><input type="number" id="dthr" min="0" step="2" value="12"> m of way in the tile</div>
   <div class="row"><button class="btn" id="detect">Detect from Wandrer</button><button class="btn" id="clearAuto">Clear detection</button></div>
   <div class="help" id="detectInfo"></div>
 
   <h2>Clusters and bridges</h2>
-  <div class="help">Bridges never go through impossible tiles, and each difficult tile (including foot-only tiles on a ride, bike-only tiles on foot) counts as 3 tiles in their cost. Tiles that were not judged (too far from your visited area, or outside the Wandrer coverage) count as normal.</div>
-  <div class="row"><span class="grow">Display threshold</span><input type="range" id="thr" min="3" max="100" value="20"><b id="thrv">20</b></div>
+  <div class="help">Bridges never go through impossible tiles, and each uncertain tile (including foot-only tiles on a ride, bike-only tiles on foot) counts as 3 tiles in their cost. Tiles that were not judged (too far from your visited area, or outside the Wandrer coverage) count as normal.</div>
+  <div class="row"><span class="grow">Display threshold</span><input type="range" id="thr" min="5" max="100" value="20"><b id="thrv">20</b></div>
   <div class="row"><label class="grow"><input type="checkbox" id="autoBr" checked> Compute bridges automatically</label><button class="btn" id="brBtn">Compute</button></div>
   <div id="bridges" class="help"></div>
 
@@ -111,9 +128,15 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
   </details>
 
   <details><summary>How it works</summary>
-    <p class="help">A tile is <b>complete</b> when its 4 neighbours (up, down, left, right) are visited. The <b>yard</b> is the largest connected group of complete tiles; the other groups are <b>clusters</b>. The <b>Übersquadrat</b> is the largest square of visited tiles. A <b>bridge</b> is the cheapest set of tiles found to connect a cluster to the yard; its gain is recomputed exactly. Bridges never use impossible tiles and count each difficult tile as 3. Apart from those marks, only tile geometry counts: no roads, no access.</p>
+    <p class="help">A tile is <b>complete</b> when its 4 neighbours (up, down, left, right) are visited. The <b>yard</b> is the largest connected group of complete tiles; the other groups are <b>clusters</b> when they have at least 5 complete squadrats or 12 complete squadratinhos (smaller groups are ignored). The <b>Übersquadrat</b> is the largest square of visited tiles. A <b>bridge</b> is the cheapest set of tiles found to connect a cluster to the yard; its gain is recomputed exactly. Bridges never use impossible tiles and count each uncertain tile as 3. Apart from those marks, only tile geometry counts: no roads, no access.</p>
     <p class="help"><b>OSM and CyclOSM backgrounds</b> refuse pages opened as a local file. From a terminal, go to the file's folder and run <code>python3 -m http.server 8000</code>, then open <code>http://localhost:8000/</code>. Hosted online (e.g. GitHub Pages), they work directly.</p>
   </details>
+  <div class="foot">
+    <div class="footlogo"><img src="assets/logo-180.png" alt="The Square Squire logo"></div>
+    <div id="build" hidden>Build <a id="buildLink" href="https://github.com/florentchevallier/square-squire/commits/main" target="_blank" rel="noopener"></a></div>
+    <div>Florent Chevallier</div>
+    <div><a href="https://github.com/florentchevallier/square-squire" target="_blank" rel="noopener">github.com/florentchevallier/square-squire</a></div>
+  </div>
 </aside>
 <div id="map"></div>
 </div>
@@ -123,14 +146,16 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
 <script>
 {
 /* ---------- constants, colours ---------- */
-const K = 262144; // tile key = x*K + y
+const K = 262144;
+// tile key = x*K + y
+const MIN_CLUSTER = { 14: 5, 17: 12 }; // a cluster is a group of at least 5 complete squadrats, or 12 complete squadratinhos
 const DEF = {
   visited:['#6f9fc0',0.30], yard:['#1f7a3a',0.35], newyard:['#00c853',0.55], newtiles:['#ffd400',0.75],
   second:['#e07b00',0.20], linked:['#ff1744',0.45], uber:['#7b2cbf',1], bridge:['#d500f9',0.55], planned:['#00bcd4',0.65],
   imp:['#d50000',0.55], diff:['#ff9100',0.55], footonly:['#9e9d24',0.6], bikeonly:['#000000',0.55],
   wUntraveled:['#ff0000',0.9], wUntraveledUnpaved:['#ffaa00',0.9], wTraveled:['#00e1ff',0.9], wachievementBoundary:['#666666',0.8], wother:['#888888',0.8]
 };
-const LABELS = {visited:'Visited tiles',yard:'Current yard',newyard:'Yard gained',newtiles:'New tiles (GPX/planned)',second:'Clusters',linked:'Clusters connected',uber:'Übersquadrat',bridge:'Bridges',planned:'Planned tiles',imp:'Impossible tiles',diff:'Difficult tiles',footonly:'Foot only',bikeonly:'Bike only',wUntraveled:'Wandrer: untraveled',wUntraveledUnpaved:'Wandrer: untraveled, unpaved',wTraveled:'Wandrer: traveled',wachievementBoundary:'Wandrer: boundaries',wother:'Wandrer: other'};
+const LABELS = {visited:'Visited tiles',yard:'Current yard',newyard:'Yard gained',newtiles:'New tiles (GPX/planned)',second:'Clusters',linked:'Clusters connected',uber:'Übersquadrat',bridge:'Bridges',planned:'Planned tiles',imp:'Impossible tiles',diff:'Uncertain tiles',footonly:'Foot only',bikeonly:'Bike only',wUntraveled:'Wandrer: untraveled',wUntraveledUnpaved:'Wandrer: untraveled, unpaved',wTraveled:'Wandrer: traveled',wachievementBoundary:'Wandrer: boundaries',wother:'Wandrer: other'};
 let COL = JSON.parse(JSON.stringify(DEF));
 try { const s = JSON.parse(localStorage.getItem('sqp-colors')||'null'); if (s) for (const k in s) if (COL[k]) COL[k] = s[k]; } catch(e) {}
 // first defaults for foot/bike only were too close to the bridges: move saved old defaults to the new ones
@@ -156,14 +181,15 @@ const plus = k => [k, k+K, k-K, k+1, k-1];
 const MARK_PAIR = { x:'nn', d:'ss', f:'no', b:'on', ok:'oo' };
 function classify(p, mode) {
   const b = p[0], f = p[1];
-  if (mode === 'bike') { if (b === 'o') return ''; if (b === 's') return 'd'; if (b === 'n') return (f === 'o' || f === 's') ? 'f' : 'x'; return f === 'n' ? 'x' : f === 's' ? 'd' : ''; }
-  if (mode === 'foot') { if (f === 'o') return ''; if (f === 's') return 'd'; if (f === 'n') return (b === 'o' || b === 's') ? 'b' : 'x'; return b === 'n' ? 'x' : b === 's' ? 'd' : ''; }
+  // foot only / bike only need a way really entering the tile in the other mode; a way only along the edge is uncertain
+  if (mode === 'bike') { if (b === 'o') return ''; if (b === 's') return 'd'; if (b === 'n') return f === 'o' ? 'f' : f === 's' ? 'd' : 'x'; return f === 'n' ? 'x' : f === 's' ? 'd' : ''; }
+  if (mode === 'foot') { if (f === 'o') return ''; if (f === 's') return 'd'; if (f === 'n') return b === 'o' ? 'b' : b === 's' ? 'd' : 'x'; return b === 'n' ? 'x' : b === 's' ? 'd' : ''; }
   if (b === 'o' || f === 'o') return b === 'n' ? 'f' : f === 'n' ? 'b' : '';
   if (b === 's' || f === 's') return 'd';
   return (b === 'u' && f === 'u') ? '' : 'x';
 }
 const pairOf = (k, z) => { const m = ST.marks[z].get(k); if (m) return MARK_PAIR[m]; return ST.auto[z].get(k) || null; };
-/* class of a tile for the current mode: '' (fine), 'x' impossible, 'd' difficult, 'f' foot only, 'b' bike only */
+/* class of a tile for the current mode: '' (fine), 'x' impossible, 'd' uncertain, 'f' foot only, 'b' bike only */
 const status = (k, z) => { const p = pairOf(k, z); return p ? classify(p, ST.mode) : ''; };
 /* cost of an unvisited tile in a bridge */
 const tileCost = c => c === 'x' ? Infinity : (c === 'd' || (c === 'f' && ST.mode === 'bike') || (c === 'b' && ST.mode === 'foot')) ? 3 : 1;
@@ -239,7 +265,7 @@ function gainOf(M, T, A) {
   return g;
 }
 
-/* bridges: cheapest path from each cluster >= threshold to the yard; avoids impossible tiles, difficult tiles cost 3 */
+/* bridges: cheapest path from each cluster >= threshold to the yard; avoids impossible tiles, uncertain tiles cost 3 */
 function findBridges(T, A, thr, maxCost, z) {
   const groups = new Map();
   for (let i = 1; i < A.sizes.length; i++) if (i !== A.yardId && A.sizes[i] >= thr) groups.set(i, []);
@@ -334,7 +360,7 @@ function parseWandrer(text) {
     let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
     for (let i = 0; i < f.length; i += 2) { if (f[i] < x0) x0 = f[i]; if (f[i] > x1) x1 = f[i]; if (f[i+1] < y0) y0 = f[i+1]; if (f[i+1] > y1) y1 = f[i+1]; }
     if (cat === 'achievementBoundary' && (x1-x0)*N > 8) continue; // big boundaries: drawn per cell below
-    const line = { cat, f };
+    const line = { cat, f, w: x1-x0, h: y1-y0 };
     for (let cx = Math.floor(x0*N); cx <= Math.floor(x1*N); cx++) for (let cy = Math.floor(y0*N); cy <= Math.floor(y1*N); cy++) {
       const key = cx*N+cy; let b = idx.get(key); if (!b) idx.set(key, b = []); b.push(line); }
   }
@@ -390,7 +416,7 @@ function wandrerProfile(z, files) {
 }
 
 /* ---------- map ---------- */
-const map = L.map('map', { preferCanvas:true, zoomSnap:0.5, zoomDelta:0.5, wheelPxPerZoomLevel:120, wheelDebounceTime:60 }).setView([48.13, 11.5], 10);
+const map = L.map('map', { zoomControl:false, preferCanvas:true, zoomSnap:0.5, zoomDelta:0.5, wheelPxPerZoomLevel:120, wheelDebounceTime:60 }).setView([48.13, 11.5], 10);
 const local = location.protocol === 'file:';
 const OSM = local ? 'OSM standard (needs local server)' : 'OSM standard';
 const bases = {
@@ -450,14 +476,21 @@ const WandLayer = L.GridLayer.extend({
     const by = new Map(), seen = new Set();
     for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
       const b = this.w.idx.get(cx*N+cy); if (!b) continue;
-      for (const l of b) { if (seen.has(l)) continue; seen.add(l); let a = by.get(l.cat); if (!a) by.set(l.cat, a = []); a.push(l.f); } }
+      for (const l of b) { if (seen.has(l)) continue; seen.add(l);
+        if (l.w*sc < 1 && l.h*sc < 1) continue; // smaller than a pixel: invisible at this zoom
+        let a = by.get(l.cat); if (!a) by.set(l.cat, a = []); a.push(l.f); } }
     if (this.w.big.length) { let a = by.get('achievementBoundary'); if (!a) by.set('achievementBoundary', a = []); a.push(...this.w.big); }
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const cat of ['achievementBoundary','other','Traveled','UntraveledUnpaved','Untraveled']) {
       const arr = by.get(cat); if (!arr || !this.w.show[cat]) continue;
       const [col, op] = COL['w'+cat]; ctx.strokeStyle = col; ctx.globalAlpha = op; ctx.beginPath();
       ctx.lineWidth = cat === 'achievementBoundary' ? 2 : (c.z >= 15 ? 3 : c.z >= 13 ? 2 : 1.2);
-      for (const f of arr) { ctx.moveTo(f[0]*sc-ox, f[1]*sc-oy); for (let i = 2; i < f.length; i += 2) ctx.lineTo(f[i]*sc-ox, f[i+1]*sc-oy); }
+      for (const f of arr) {
+        // skip points closer than a pixel to the last drawn one (the last point of a line is always drawn)
+        let lx = f[0]*sc-ox, ly = f[1]*sc-oy; ctx.moveTo(lx, ly); const last = f.length-2;
+        for (let i = 2; i < f.length; i += 2) { const x = f[i]*sc-ox, y = f[i+1]*sc-oy;
+          if (i < last && Math.abs(x-lx) < 1 && Math.abs(y-ly) < 1) continue; ctx.lineTo(x, y); lx = x; ly = y; }
+      }
       ctx.stroke();
     }
     return cv;
@@ -469,7 +502,12 @@ const L_ = {};
 const startLayer = L.layerGroup().addTo(map);
 function drawStart() { startLayer.clearLayers(); if (ST.start) L.circleMarker(ST.start, { radius:8, color:'#000', weight:3, fillColor:'#fff', fillOpacity:1, interactive:false }).bindTooltip('Start', { permanent:true, direction:'right' }).addTo(startLayer); }
 const uberLayer = L.layerGroup().addTo(map), labelLayer = L.layerGroup().addTo(map), brLabels = L.layerGroup().addTo(map), gpxLayer = L.layerGroup().addTo(map);
-L.control.layers(bases, null, { collapsed:true }).addTo(map);
+const MapLogo = L.Control.extend({ options:{ position:'topright' }, onAdd() { const d = L.DomUtil.create('div', 'maplogo');
+  d.innerHTML = '<img src="assets/logo-180.png" alt="The Square Squire"><div class="tip">The Square Squire, a project by Florent Chevallier<br><a href="https://github.com/florentchevallier/square-squire" target="_blank" rel="noopener">GitHub project</a></div>';
+  L.DomEvent.disableClickPropagation(d); return d; } });
+new MapLogo().addTo(map);
+L.control.layers(bases, null, { collapsed:true, position:'topright' }).addTo(map);
+L.control.zoom({ position:'topright' }).addTo(map);
 
 /* ---------- legend (also toggles layers) ---------- */
 const Legend = L.Control.extend({
@@ -547,7 +585,7 @@ function recompute() {
   ST.after = A;
   const newYard = new Set(); for (const k of A.yard) if (!B.yard.has(k)) newYard.add(k);
   const linked = [], linkedSet = new Set();
-  if (A !== B) for (let i = 1; i < B.sizes.length; i++) if (i !== B.yardId && A.yard.has(B.rep[i])) linked.push(i);
+  if (A !== B) for (let i = 1; i < B.sizes.length; i++) if (i !== B.yardId && B.sizes[i] >= MIN_CLUSTER[z] && A.yard.has(B.rep[i])) linked.push(i);
   if (linked.length) { const ls = new Set(linked); for (const [k,l] of B.lab) if (ls.has(l)) linkedSet.add(k); }
   const thr = ST.thr[z], sec = new Set();
   for (const [k,l] of A.lab) if (l !== A.yardId && A.sizes[l] >= thr) sec.add(k);
@@ -595,7 +633,7 @@ function runBridges() {
     const d = document.createElement('div'); d.className = 'item'; d.style.cursor = 'pointer';
     const t = document.createElement('div'); t.textContent = `Cluster of ${fmt(b.size)}: ${b.tiles.size} tile${b.tiles.size>1?'s':''} → +${fmt(b.gain)}`;
     const s = document.createElement('small');
-    s.textContent = `${Math.round(b.gain/b.tiles.size)} per tile` + (b.diff ? ` · ${b.diff} difficult tile${b.diff>1?'s':''}` : '') + (b.inc ? ` · includes the bridge to the cluster of ${fmt(b.inc.size)}` : '');
+    s.textContent = `${Math.round(b.gain/b.tiles.size)} per tile` + (b.diff ? ` · ${b.diff} uncertain tile${b.diff>1?'s':''}` : '') + (b.inc ? ` · includes the bridge to the cluster of ${fmt(b.inc.size)}` : '');
     d.append(t, s); box.append(d);
     d.onclick = () => fitTiles(b.tiles, z, 16);
     d.ondblclick = () => { b.tiles.forEach(k => { if (!ST.planned[z].has(k)) { ST.planned[z].add(k); ST.order[z].push(k); } }); toolInfo(); schedule(); };
@@ -669,7 +707,7 @@ function renderWand() {
     r.append(cb, nm, md, del);
     const cats = document.createElement('small');
     for (const [cat, arr] of w.cats) {
-      const l = document.createElement('label'); l.style.marginRight = '8px';
+      const l = document.createElement('label'); l.className = 'cat';
       const c = document.createElement('input'); c.type = 'checkbox'; c.checked = w.show[cat];
       c.onchange = () => { w.show[cat] = c.checked; w.layer.redraw(); saveSettings(); renderLegend(); };
       l.append(c, ' ' + (LABELS['w'+cat]||cat).replace('Wandrer: ','') + ` (${fmt(arr.length)})`); cats.append(l);
@@ -701,7 +739,7 @@ function refreshStyles() {
 
 /* ---------- click tool ---------- */
 const TOOL_HELP = { '':'Pick a tool, then click tiles on the map.', plan:'Click a tile to add or remove it from the planned tiles.',
-  x:'Click a tile to mark it impossible (click again to remove the mark).', d:'Click a tile to mark it difficult (click again to remove the mark).',
+  x:'Click a tile to mark it impossible (click again to remove the mark).', d:'Click a tile to mark it uncertain (click again to remove the mark).',
   f:'Click a tile to mark it reachable on foot only (click again to remove the mark).', b:'Click a tile to mark it reachable by bike only (click again to remove the mark).',
   ok:'Click a tile to mark it reachable: it overrides the automatic detection.',
   start:'Click the map to set where the exported route starts (and ends, for a loop).' };
@@ -810,7 +848,7 @@ $('planExport').onclick = () => {
 };
 
 /* ---------- unreachable detection ---------- */
-const DETECT_V = 4; // bump when the detection rules change, so remembered results are discarded
+const DETECT_V = 5; // bump when the detection rules change, so remembered results are discarded
 function detect() {
   const z = ST.z, B = baseOf(z);
   if (!B) { $('detectInfo').textContent = 'Load a Squadrats export first.'; return; }
@@ -823,7 +861,7 @@ function detect() {
   const V = B.V, cand = new Set();
   for (const k of V) { if (V.has(k+K) && V.has(k-K) && V.has(k+1) && V.has(k-1) && V.has(k+K+1) && V.has(k-K-1) && V.has(k+K-1) && V.has(k-K+1)) continue;
     for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) { const u = k+dx*K+dy; if (!V.has(u)) cand.add(u); } }
-  const lim = (+$('dthr').value||0) * (z === 14 ? 8 : 1), res = new Map(); let nout = 0;
+  const lim = +$('dthr').value || 0, res = new Map(); let nout = 0;
   const judge = (P, u) => {
     if (!P) return 'u';
     // only judge tiles well inside the coverage (the tile and its 8 neighbours): exports are clipped
@@ -844,7 +882,7 @@ function detect() {
 function detectSummary(sets) {
   if (!ST.auto[ST.z].size && !ST.marks[ST.z].size) return;
   const m = { bike:'On a ride', foot:'On foot', any:'Any activity' }[ST.mode];
-  let t = `${m}: ${fmt(sets.x.size)} impossible, ${fmt(sets.d.size)} difficult`;
+  let t = `${m}: ${fmt(sets.x.size)} impossible, ${fmt(sets.d.size)} uncertain`;
   if (sets.f.size) t += `, ${fmt(sets.f.size)} foot only`;
   if (sets.b.size) t += `, ${fmt(sets.b.size)} bike only`;
   $('detectInfo').textContent = t + '. ' + (ST.detectNote || '');
@@ -858,7 +896,8 @@ showMode();
 /* ---------- controls ---------- */
 $('lvl').onclick = e => { const z = +e.target.dataset.z; if (!z) return; ST.z = z;
   [...$('lvl').children].forEach(b => b.classList.toggle('on', +b.dataset.z === z));
-  $('thr').value = ST.thr[z]; $('thrv').textContent = ST.thr[z]; toolInfo(); renderGpx(); schedule(); };
+  showThr(); toolInfo(); renderGpx(); schedule(); };
+function showThr() { const z = ST.z; ST.thr[z] = Math.max(MIN_CLUSTER[z], +ST.thr[z]); $('thr').min = MIN_CLUSTER[z]; $('thr').value = ST.thr[z]; $('thrv').textContent = ST.thr[z]; }
 $('thr').oninput = () => { ST.thr[ST.z] = +$('thr').value; $('thrv').textContent = $('thr').value; schedule(); };
 $('wz').oninput = () => { $('wzv').textContent = $('wz').value; ST.wand.forEach(w => w.layer.redraw()); saveSettings(); };
 $('brBtn').onclick = () => { msg('Computing bridges…'); setTimeout(() => { runBridges(); msg(''); }, 20); };
@@ -982,13 +1021,13 @@ async function restore() {
   for (const f of ST.files) fidSeq = Math.max(fidSeq, (f.fid||0)+1);
   if (s) {
     if (s.mode) { ST.mode = s.mode; showMode(); }
-    ST.thr = s.thr || ST.thr; $('wz').value = s.wz || 10; $('wzv').textContent = $('wz').value; $('dthr').value = s.dthr ?? 40; $('autoBr').checked = s.autoBr !== false;
+    ST.thr = s.thr || ST.thr; for (const k in ST.thr) ST.thr[k] = Math.max(MIN_CLUSTER[k] || 5, +ST.thr[k]); $('wz').value = s.wz || 10; $('wzv').textContent = $('wz').value; $('dthr').value = (s.dthr == null || s.dthr === 40) ? 12 : s.dthr; // 40 m was the old default $('autoBr').checked = s.autoBr !== false;
     const de = (o, mk) => ({ 14: mk(o?.[14]||[]), 17: mk(o?.[17]||[]) });
     ST.planned = de(s.planned, a => new Set(a)); ST.marks = de(s.marks, a => new Map(a));
     ST.order = de(s.order, a => a); ST.start = s.start || null; drawStart(); if (s.ordersel) $('order').value = s.ordersel;
     ST.auto = s.autoV === DETECT_V ? de(s.auto, a => new Map(a)) : { 14:new Map(), 17:new Map() }; // older detections are discarded
     if (s.z) { ST.z = s.z; [...$('lvl').children].forEach(b => b.classList.toggle('on', +b.dataset.z === ST.z)); }
-    $('thr').value = ST.thr[ST.z]; $('thrv').textContent = ST.thr[ST.z];
+    showThr();
     if (ST.auto[ST.z].size) ST.detectNote = 'Detection remembered from your last visit: run it again after loading new Wandrer exports.';
     toolInfo(); drawMarks(); L_.planned.setTiles(ST.planned[ST.z], ST.z);
   }
@@ -1082,7 +1121,11 @@ function addWandrer(name, txt, fid) {
   saveSettings();
 }
 
-renderColors(); toolInfo();
+renderColors(); toolInfo(); showThr();
+if (new Date().getMonth() === 11) { $('mascot').src = 'assets/santa-192.png'; $('mascot').alt = 'Santa Clus³, the December mascot'; }
+fetch('https://api.github.com/repos/florentchevallier/square-squire/commits/main').then(r => r.ok ? r.json() : null).then(c => {
+  if (!c || !c.sha) return; const a = $('buildLink'); a.textContent = c.sha.slice(0, 7); a.href = c.html_url; $('build').hidden = false;
+}).catch(() => {});
 window.__SQP = { ST, analyze, findBridges, map, L_ };
 restore();
 }
