@@ -49,8 +49,9 @@ details summary{cursor:pointer;color:var(--mute);font-weight:600;font-size:13px;
 .foot a{color:var(--mute)}
 .foot .footlogo{margin-bottom:6px}.foot .footlogo img{width:84px;height:84px;object-fit:contain;display:block;margin:0 auto}
 .maplogo{position:relative;background:#fff;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.25);padding:4px;line-height:0}.maplogo img{width:44px;height:44px}
-.maplogo .tip{display:none;position:absolute;right:100%;top:0;margin-right:8px;background:#fff;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.25);padding:8px 10px;font:12px/1.5 system-ui,sans-serif;white-space:nowrap;color:#1d1d1b}
-.maplogo:hover .tip{display:block}
+.maplogo .tip{visibility:hidden;opacity:0;transition:opacity .15s,visibility 0s .4s;position:absolute;right:100%;top:0;margin-right:8px;background:#fff;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.25);padding:8px 10px;font:12px/1.5 system-ui,sans-serif;white-space:nowrap;color:#1d1d1b}
+.maplogo .tip::after{content:'';position:absolute;top:0;left:100%;width:12px;height:100%}
+.maplogo:hover .tip{visibility:visible;opacity:1;transition:opacity .15s,visibility 0s}
 .legend{background:#fff;padding:6px 10px 8px;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);font:12px/1.5 system-ui,sans-serif;max-height:60vh;overflow-y:auto;min-width:170px}
 .legend .lh{font-weight:600;cursor:pointer;user-select:none;display:flex;justify-content:space-between;gap:12px}
 .legend label{display:flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
