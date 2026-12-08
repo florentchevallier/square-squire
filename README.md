@@ -8,7 +8,10 @@ A single-page web tool to plan rides for Squadrats: load your Squadrats export a
 
 Everything runs in your browser. No file is uploaded anywhere.
 
-<p align="center"><img src="assets/mascot.png" alt="The Square Squire, a squire in a cube-shaped helmet riding a bike" width="320"></p>
+<table align="center"><tr>
+<td align="center"><img src="assets/mascot.png" alt="The Square Squire, a squire in a cube-shaped helmet riding a bike" width="280"><br><sub>The Square Squire</sub></td>
+<td align="center"><img src="assets/santa.png" alt="Santa Clus³ on a cargo bike full of snowy tiles" width="280"><br><sub>Santa Clus³, December edition</sub></td>
+</tr></table>
 
 ## What it does
 
