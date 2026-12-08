@@ -16,7 +16,7 @@ Everything runs in your browser. No file is uploaded anywhere.
 ## What it does
 
 - **Reads a Squadrats export (KML)** and rebuilds your visited tiles at both levels: squadrats (zoom 14) and squadratinhos (zoom 17). The computed tile count, yard and Übersquadrat are checked against the values stored in the export.
-- **Shows** visited tiles, the yard, the Übersquadrat and the **clusters** (the other groups of complete tiles), with their size, above an adjustable threshold.
+- **Shows** visited tiles, the yard, the Übersquadrat and the **clusters** (the other groups of at least 5 complete tiles), with their size, above an adjustable threshold.
 - **Evaluates GPX routes** (tracks, routes or waypoints): for each route alone and for all checked routes together — new tiles, yard before → after, Übersquadrat before → after, and the clusters connected to the yard. Toggling a route recomputes everything instantly.
 - **Finds bridges**: for each cluster, the cheapest set of tiles that would connect it to the yard, with its exact gain. Double-click a bridge to add its tiles to your plan.
 - **Planning by click**: mark tiles as planned and see the gain immediately; export them as GPX waypoints.
@@ -29,7 +29,7 @@ Everything runs in your browser. No file is uploaded anywhere.
 ## How it works
 
 - A tile is **complete** when its four neighbours (up, down, left, right) are visited.
-- The **yard** is the largest connected group of complete tiles; the other groups are **clusters**.
+- The **yard** is the largest connected group of complete tiles; the other groups of at least 5 complete tiles are **clusters** (smaller groups are ignored).
 - The **Übersquadrat** is the largest square made only of visited tiles.
 - A **bridge** is found with a shortest-path search from a cluster to the yard, where the cost of a step is the number of unvisited tiles needed to make that step complete. Its gain is then recomputed exactly.
 
