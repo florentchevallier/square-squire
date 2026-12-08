@@ -47,7 +47,10 @@ details summary{cursor:pointer;color:var(--mute);font-weight:600;font-size:13px;
 .head{display:flex;gap:12px;align-items:center}.head img{width:84px;height:84px;flex:none;object-fit:contain}
 .foot{margin-top:28px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--mute);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .foot a{color:var(--mute)}
-.maplogo{background:#fff;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.25);padding:4px;line-height:0}.maplogo img{width:44px;height:44px}
+.foot .footlogo{flex-basis:100%;margin-bottom:4px}.foot .footlogo img{width:84px;height:84px;object-fit:contain;display:block}
+.maplogo{position:relative;background:#fff;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.25);padding:4px;line-height:0}.maplogo img{width:44px;height:44px}
+.maplogo .tip{display:none;position:absolute;right:100%;top:0;margin-right:8px;background:#fff;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.25);padding:8px 10px;font:12px/1.5 system-ui,sans-serif;white-space:nowrap;color:#1d1d1b}
+.maplogo:hover .tip{display:block}
 .legend{background:#fff;padding:6px 10px 8px;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);font:12px/1.5 system-ui,sans-serif;max-height:60vh;overflow-y:auto;min-width:170px}
 .legend .lh{font-weight:600;cursor:pointer;user-select:none;display:flex;justify-content:space-between;gap:12px}
 .legend label{display:flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
@@ -126,7 +129,7 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
     <p class="help">A tile is <b>complete</b> when its 4 neighbours (up, down, left, right) are visited. The <b>yard</b> is the largest connected group of complete tiles; the other groups are <b>clusters</b>. The <b>Übersquadrat</b> is the largest square of visited tiles. A <b>bridge</b> is the cheapest set of tiles found to connect a cluster to the yard; its gain is recomputed exactly. Bridges never use impossible tiles and count each difficult tile as 3. Apart from those marks, only tile geometry counts: no roads, no access.</p>
     <p class="help"><b>OSM and CyclOSM backgrounds</b> refuse pages opened as a local file. From a terminal, go to the file's folder and run <code>python3 -m http.server 8000</code>, then open <code>http://localhost:8000/</code>. Hosted online (e.g. GitHub Pages), they work directly.</p>
   </details>
-  <div class="foot"><img src="assets/logo-32.png" alt="" width="16" height="16"><span id="build" hidden>Build <a id="buildLink" href="https://github.com/florentchevallier/square-squire/commits/main" target="_blank" rel="noopener"></a> · </span>Florent Chevallier · <a href="https://github.com/florentchevallier/square-squire" target="_blank" rel="noopener">github.com/florentchevallier/square-squire</a></div>
+  <div class="foot"><div class="footlogo"><img src="assets/logo-180.png" alt="The Square Squire logo"></div><span id="build" hidden>Build <a id="buildLink" href="https://github.com/florentchevallier/square-squire/commits/main" target="_blank" rel="noopener"></a> · </span>Florent Chevallier · <a href="https://github.com/florentchevallier/square-squire" target="_blank" rel="noopener">github.com/florentchevallier/square-squire</a></div>
 </aside>
 <div id="map"></div>
 </div>
@@ -483,7 +486,8 @@ const startLayer = L.layerGroup().addTo(map);
 function drawStart() { startLayer.clearLayers(); if (ST.start) L.circleMarker(ST.start, { radius:8, color:'#000', weight:3, fillColor:'#fff', fillOpacity:1, interactive:false }).bindTooltip('Start', { permanent:true, direction:'right' }).addTo(startLayer); }
 const uberLayer = L.layerGroup().addTo(map), labelLayer = L.layerGroup().addTo(map), brLabels = L.layerGroup().addTo(map), gpxLayer = L.layerGroup().addTo(map);
 const MapLogo = L.Control.extend({ options:{ position:'topright' }, onAdd() { const d = L.DomUtil.create('div', 'maplogo');
-  d.innerHTML = '<img src="assets/logo-180.png" alt="The Square Squire" title="The Square Squire">'; return d; } });
+  d.innerHTML = '<img src="assets/logo-180.png" alt="The Square Squire"><div class="tip">The Square Squire, a project by Florent Chevallier<br><a href="https://github.com/florentchevallier/square-squire" target="_blank" rel="noopener">GitHub project</a></div>';
+  L.DomEvent.disableClickPropagation(d); return d; } });
 new MapLogo().addTo(map);
 L.control.layers(bases, null, { collapsed:true, position:'topright' }).addTo(map);
 L.control.zoom({ position:'topright' }).addTo(map);
