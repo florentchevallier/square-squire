@@ -1,4 +1,4 @@
-# The Square Squire
+# <img src="assets/logo-180.png" alt="" width="48" height="48" align="top"> The Square Squire
 
 *A ride planner for [Squadrats](https://squadrats.com).*
 
@@ -7,6 +7,8 @@ A single-page web tool to plan rides for Squadrats: load your Squadrats export a
 **Use it online:** https://florentchevallier.github.io/square-squire/
 
 Everything runs in your browser. No file is uploaded anywhere.
+
+<p align="center"><img src="assets/mascot.png" alt="The Square Squire, a squire in a cube-shaped helmet riding a bike" width="320"></p>
 
 ## What it does
 
