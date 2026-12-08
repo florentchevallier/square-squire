@@ -86,7 +86,7 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
   <div class="row"><button class="btn" id="planClear">Clear planned</button><button class="btn" id="startClear">Clear start</button></div>
   <div class="row"><span class="grow">Export order</span><select id="order"><option value="loop">Shortest loop</option><option value="path">Shortest one-way</option><option value="click">As clicked</option></select></div>
   <div class="row"><button class="btn" id="planExport">Export planned as GPX</button></div>
-  <div class="help">The GPX lists the planned tiles as waypoints, in visiting order (from the start point if you set one, as the crow flies), ready to import into a route planner such as Komoot. With a Wandrer export loaded, each waypoint is put on the way nearest to the tile centre (bike or foot ways, following “Planning a”).</div>
+  <div class="help">The GPX lists the planned tiles as waypoints, in visiting order (from the start point if you set one, as the crow flies), ready to import into a route planner such as Komoot. In each tile, the waypoint is placed just inside the edge, where it makes the smallest detour between the previous and the next tile: a tile counts as soon as you enter it. With a Wandrer export loaded, the waypoint is on a way (bike or foot ways, following “Planning a”).</div>
 
   <h2>Unreachable tiles</h2>
   <div class="row"><span class="grow">Planning a</span><div class="seg" id="mode"><button data-m="bike">Ride</button><button data-m="foot">Walk / run</button><button data-m="any">Any</button></div></div>
@@ -723,11 +723,14 @@ $('planClear').onclick = () => { ST.planned[ST.z].clear(); ST.order[ST.z] = []; 
 $('startClear').onclick = () => { ST.start = null; drawStart(); saveSettings(); };
 $('order').onchange = () => saveSettings();
 
-/* point on the nearest Wandrer way inside tile k (level z), or null */
-function snapToWay(k, z) {
-  const n = Math.pow(2, z), x0 = kx(k)/n, y0 = ky(k)/n, x1 = (kx(k)+1)/n, y1 = (ky(k)+1)/n, cx = (x0+x1)/2, cy = (y0+y1)/2;
+/* candidate waypoints for tile k: points just inside its edge (about 15 m), on a Wandrer way when one is loaded */
+function tileCandidates(k, z) {
+  const n = Math.pow(2, z), c = Math.cos(y2lat(ky(k)+0.5, z)*Math.PI/180);
+  const m = 15 / (40075016.686 * c / n) / n; // 15 m in normalised units
+  const x0 = kx(k)/n + m, y0 = ky(k)/n + m, x1 = (kx(k)+1)/n - m, y1 = (ky(k)+1)/n - m;
+  const toLL = (x, y) => [180/Math.PI*Math.atan(Math.sinh(Math.PI*(1-2*y))), x*360-180];
   const files = ST.wand.filter(w => w.on && (ST.mode === 'any' || w.mode === 'unknown' || w.mode === ST.mode));
-  let best = null, bd = Infinity; const N = 4096;
+  const out = []; const N = 4096;
   for (const w of files) {
     const seen = new Set();
     for (let gx = Math.floor(x0*N); gx <= Math.floor(x1*N); gx++) for (let gy = Math.floor(y0*N); gy <= Math.floor(y1*N); gy++) {
@@ -735,28 +738,29 @@ function snapToWay(k, z) {
         if (l.cat === 'achievementBoundary' || seen.has(l)) continue; seen.add(l);
         const f = l.f;
         for (let i = 0; i+3 < f.length; i += 2) {
-          // clip the segment to the tile (Liang-Barsky), then take its point nearest to the centre
-          let ax = f[i], ay = f[i+1]; const dx = f[i+2]-ax, dy = f[i+3]-ay; let t0 = 0, t1 = 1, ok = true;
+          // part of the segment inside the (slightly shrunk) tile: its two ends are where a route enters or leaves
+          const ax = f[i], ay = f[i+1], dx = f[i+2]-ax, dy = f[i+3]-ay; let t0 = 0, t1 = 1, ok = true;
           for (const [p, q] of [[-dx, ax-x0], [dx, x1-ax], [-dy, ay-y0], [dy, y1-ay]]) {
             if (p === 0) { if (q < 0) { ok = false; break; } continue; }
             const r = q/p; if (p < 0) { if (r > t1) { ok = false; break; } if (r > t0) t0 = r; } else { if (r < t0) { ok = false; break; } if (r < t1) t1 = r; }
           }
           if (!ok) continue;
-          const L2 = dx*dx+dy*dy; let t = L2 ? ((cx-ax)*dx+(cy-ay)*dy)/L2 : 0; t = Math.max(t0, Math.min(t1, t));
-          const px = ax+dx*t, py = ay+dy*t, d = (px-cx)**2+(py-cy)**2;
-          if (d < bd) { bd = d; best = [px, py]; }
+          out.push(toLL(ax+dx*t0, ay+dy*t0), toLL(ax+dx*t1, ay+dy*t1));
         }
       }
     }
   }
-  if (!best) return null;
-  return [180/Math.PI*Math.atan(Math.sinh(Math.PI*(1-2*best[1]))), best[0]*360-180];
+  if (out.length) return { pts: out, onWay: true };
+  // no way known: points along the inner edge of the tile
+  const pts = [];
+  for (let i = 0; i <= 4; i++) { const t = i/4; pts.push(toLL(x0+(x1-x0)*t, y0), toLL(x0+(x1-x0)*t, y1), toLL(x0, y0+(y1-y0)*t), toLL(x1, y0+(y1-y0)*t)); }
+  return { pts, onWay: false };
 }
 
 /* visiting order: nearest neighbour then 2-opt, as the crow flies */
 function orderPoints(pts, start, loop) {
   const nodes = start ? [start, ...pts] : pts.slice(), n = nodes.length;
-  if (n < 3) return pts;
+  if (n < 3) return pts.map((_, i) => i);
   const c = Math.cos(nodes[0][0]*Math.PI/180), D = (a,b) => Math.hypot(a[0]-b[0], (a[1]-b[1])*c);
   const len = r => { let s = 0; for (let i = 1; i < r.length; i++) s += D(nodes[r[i-1]], nodes[r[i]]); return loop ? s + D(nodes[r[r.length-1]], nodes[r[0]]) : s; };
   const firsts = start ? [0] : [...Array(n).keys()];
@@ -775,24 +779,34 @@ function orderPoints(pts, start, loop) {
     const l = len(r); if (l < bestL) { bestL = l; bestR = r; }
     if (!loop && !start && n > 40) break; // keep it fast on big plans
   }
-  return bestR.filter(i => !start || i !== 0).map(i => nodes[i]);
+  return bestR.filter(i => !start || i !== 0).map(i => start ? i-1 : i);
 }
 
 $('planExport').onclick = () => {
   const z = ST.z, keys = ST.order[z].filter(k => ST.planned[z].has(k)).concat([...ST.planned[z]].filter(k => !ST.order[z].includes(k)));
   if (!keys.length) { msg('No planned tile to export.'); return; }
-  let snapped = 0;
-  const pts = keys.map(k => { const p = snapToWay(k, z); if (p) { snapped++; return p; } return [y2lat(ky(k)+0.5,z), x2lon(kx(k)+0.5,z)]; });
+  const centres = keys.map(k => [y2lat(ky(k)+0.5,z), x2lon(kx(k)+0.5,z)]);
   const mode = $('order').value, loop = mode === 'loop';
-  const seq = mode === 'click' ? pts : orderPoints(pts, ST.start, loop);
+  const idx = mode === 'click' ? keys.map((_, i) => i) : orderPoints(centres, ST.start, loop);
+  const seq = idx.map(i => keys[i]), cand = seq.map(k => tileCandidates(k, z));
+  // in each tile, keep the candidate with the smallest detour between the previous and the next point (two passes)
+  const c = Math.cos(centres[0][0]*Math.PI/180), D = (a,b) => Math.hypot(a[0]-b[0], (a[1]-b[1])*c);
+  const chosen = seq.map((k, i) => centres[idx[i]]);
+  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < seq.length; i++) {
+    const prev = i ? chosen[i-1] : ST.start, next = i < seq.length-1 ? chosen[i+1] : (loop ? ST.start : null);
+    let best = null, bd = Infinity;
+    for (const p of cand[i].pts) { const d = (prev ? D(prev, p) : 0) + (next ? D(p, next) : 0); if (d < bd) { bd = d; best = p; } }
+    if (best) chosen[i] = best;
+  }
   const all = [];
   if (ST.start) all.push([ST.start, 'Start']);
-  seq.forEach((p, i) => all.push([p, `Tile ${i+1}`]));
+  chosen.forEach((p, i) => all.push([p, `Tile ${i+1}`]));
   if (ST.start && loop) all.push([ST.start, 'Finish']);
   const w = all.map(([p, name]) => `<wpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}"><name>${name}</name></wpt>`).join('\n');
   const blob = new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="The Square Squire" xmlns="http://www.topografix.com/GPX/1/1">\n${w}\n</gpx>`], { type:'application/gpx+xml' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `planned-tiles-z${z}.gpx`; a.click();
-  msg(`Exported ${keys.length} tile(s)` + (ST.wand.length ? `, ${snapped} placed on a way` : '') + '.');
+  const onWay = cand.filter(x => x.onWay).length;
+  msg(`Exported ${keys.length} tile(s)` + (ST.wand.length ? `, ${onWay} with a waypoint on a way` : '') + '.');
 };
 
 /* ---------- unreachable detection ---------- */
