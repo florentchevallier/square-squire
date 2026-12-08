@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Square Squire</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#f6f5f2;--panel:#fff;--ink:#1d1d1b;--mute:#6b6a66;--line:#e2e0da;--acc:#1f7a3a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+#app{display:grid;grid-template-columns:390px 1fr;height:100vh}
+#side{overflow-y:auto;background:var(--panel);border-right:1px solid var(--line);padding:14px 16px 40px}
+#map{height:100%}
+h1{font-size:18px;margin:0 0 4px}
+h2{font-size:13px;margin:18px 0 6px;color:var(--mute);font-weight:600}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--mute);cursor:pointer}
+.drop.over{border-color:var(--acc);background:#eef6f0}
+.row{display:flex;align-items:center;gap:8px;padding:4px 0;flex-wrap:wrap}
+.row .grow{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex-wrap:wrap}
+.seg button{border:0;border-right:1px solid var(--line);background:#fff;padding:6px 10px;cursor:pointer;font:inherit}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--ink);color:#fff}
+.stats{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-variant-numeric:tabular-nums}
+.stats b{font-weight:600}
+.up{color:#0a8a3a;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.chip{background:#f0efe9;border-radius:10px;padding:1px 8px;font-size:12px}
+.item{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0}
+.item small{color:var(--mute);display:block;font-variant-numeric:tabular-nums}
+button.lnk{border:0;background:none;color:var(--mute);cursor:pointer;font:inherit;padding:2px 4px}
+button.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit}
+input[type=color]{width:28px;height:22px;border:0;padding:0;background:none;cursor:pointer}
+input[type=range]{width:90px}
+input[type=number]{width:64px;font:inherit;padding:2px 4px}
+.ok{color:#0a8a3a}.ko{color:#c62828}
+#msg{font-size:12px;color:var(--mute);min-height:16px;margin-top:6px}
+details summary{cursor:pointer;color:var(--mute);font-weight:600;font-size:13px;margin-top:18px}
+.ctab{width:100%;border-collapse:collapse;font-size:13px}.ctab td{padding:2px 0}
+.lbl{background:rgba(255,255,255,.85);border:1px solid #888;border-radius:4px;padding:0 4px;font:600 11px system-ui;white-space:nowrap;color:#222}
+.lbl.br{border-color:#d500f9;color:#8e00a8}
+.help{font-size:12px;color:var(--mute)}
+.warn{color:#b26a00}
+code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
+@media(max-width:800px){#app{grid-template-columns:1fr;grid-template-rows:55vh 1fr}#side{order:2}}
+</style>
+</head>
+<body>
+<div id="app">
+<aside id="side">
+  <h1>The Square Squire</h1>
+  <div class="help" style="margin-bottom:4px">A ride planner for Squadrats.</div>
+  <div class="help">Everything is computed in your browser; no file is uploaded anywhere.</div>
+
+  <h2>Files</h2>
+  <div class="drop" id="drop">Drop here: Squadrats export (.kml), routes (.gpx), Wandrer exports (.kmz)<br><u>or click to choose</u></div>
+  <input type="file" id="file" multiple accept=".kml,.kmz,.gpx" hidden>
+  <div id="msg"></div>
+  <div id="last"></div>
+  <div class="row"><label class="grow"><input type="checkbox" id="persist" checked> Remember the last files opened and my settings</label><button class="lnk" id="forget">Forget</button></div>
+  <div class="help">Only file names (and, on Chrome/Edge, a link to reopen them) are kept, never their content.</div>
+
+  <h2>Level</h2>
+  <div class="seg" id="lvl"><button data-z="14">Squadrats</button><button data-z="17" class="on">Squadratinhos</button></div>
+
+  <h2>Current state</h2>
+  <div class="stats" id="base"><span>Load a Squadrats export.</span></div>
+
+  <h2>With selection (checked GPX + planned tiles)</h2>
+  <div class="stats" id="after"><span>—</span></div>
+  <div id="linked"></div>
+
+  <h2>GPX routes</h2>
+  <div id="gpxs" class="help">None.</div>
+
+  <h2>Click tool</h2>
+  <div class="seg" id="tool"><button data-t="" class="on">Off</button><button data-t="plan">Planned</button><button data-t="x">Impossible</button><button data-t="d">Difficult</button><button data-t="ok">Reachable</button></div>
+  <div class="help" id="toolInfo" style="margin-top:4px"></div>
+  <div class="row"><button class="btn" id="planClear">Clear planned</button><button class="btn" id="planExport">Export planned as GPX</button></div>
+
+  <h2>Unreachable tiles</h2>
+  <div class="help">From the loaded Wandrer exports (OSM ways open to bikes or walkers): a tile with no way at all is marked <b class="ko">impossible</b>; a tile with only a few metres of way, or with a way running along its edge, is marked <b class="warn">difficult</b> (not certain). Only unvisited tiles within 3 tiles of your visited area, and inside the Wandrer coverage, are checked. Your manual marks always win.</div>
+  <div class="row"><span class="grow">Difficult below</span><input type="number" id="dthr" min="0" step="10" value="40"> m <span class="help">(× 8 on Squadrats)</span></div>
+  <div class="row"><button class="btn" id="detect">Detect from Wandrer</button><button class="btn" id="clearAuto">Clear detection</button></div>
+  <div class="help" id="detectInfo"></div>
+
+  <h2>Secondary groups and bridges</h2>
+  <div class="row"><span class="grow">Display threshold</span><input type="range" id="thr" min="3" max="100" value="20"><b id="thrv">20</b></div>
+  <div class="row"><label class="grow"><input type="checkbox" id="autoBr" checked> Compute bridges automatically</label><button class="btn" id="brBtn">Compute</button></div>
+  <div id="bridges" class="help"></div>
+
+  <h2>Wandrer</h2>
+  <div id="wands" class="help">None.</div>
+  <div class="row"><span class="grow">Visible from zoom</span><input type="range" id="wz" min="6" max="15" value="10"><b id="wzv">10</b></div>
+
+  <details id="colDetails"><summary>Colours and opacity</summary>
+    <table class="ctab" id="colors"></table>
+    <button class="btn" id="colReset" style="margin-top:8px">Default colours</button>
+  </details>
+
+  <details><summary>How it works</summary>
+    <p class="help">A tile is <b>complete</b> when its 4 neighbours (up, down, left, right) are visited. The <b>yard</b> is the largest connected group of complete tiles; <b>secondary groups</b> are the other groups. The <b>Übersquadrat</b> is the largest square of visited tiles. A <b>bridge</b> is the cheapest set of tiles found to connect a secondary group to the yard; its gain is recomputed exactly. Bridges never use impossible tiles and count each difficult tile as 3. Apart from those marks, only tile geometry counts: no roads, no access.</p>
+    <p class="help"><b>OSM and CyclOSM backgrounds</b> refuse pages opened as a local file. From a terminal, go to the file's folder and run <code>python3 -m http.server 8000</code>, then open <code>http://localhost:8000/</code>. Hosted online (e.g. GitHub Pages), they work directly.</p>
+  </details>
+</aside>
+<div id="map"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+{
+/* ---------- constants, colours ---------- */
+const K = 262144; // tile key = x*K + y
+const DEF = {
+  visited:['#6f9fc0',0.30], yard:['#1f7a3a',0.35], newyard:['#00c853',0.55], newtiles:['#ffd400',0.75],
+  second:['#e07b00',0.20], linked:['#ff1744',0.45], uber:['#7b2cbf',1], bridge:['#d500f9',0.55], planned:['#00bcd4',0.65],
+  imp:['#d50000',0.55], diff:['#ff9100',0.55],
+  wUntraveled:['#ff0000',0.9], wUntraveledUnpaved:['#ffaa00',0.9], wTraveled:['#00e1ff',0.9], wachievementBoundary:['#666666',0.8], wother:['#888888',0.8]
+};
+const LABELS = {visited:'Visited tiles',yard:'Current yard',newyard:'Yard gained',newtiles:'New tiles (GPX/planned)',second:'Secondary groups',linked:'Groups connected',uber:'Übersquadrat',bridge:'Bridges',planned:'Planned tiles',imp:'Impossible tiles',diff:'Difficult tiles',wUntraveled:'Wandrer: untraveled',wUntraveledUnpaved:'Wandrer: untraveled, unpaved',wTraveled:'Wandrer: traveled',wachievementBoundary:'Wandrer: boundaries',wother:'Wandrer: other'};
+let COL = JSON.parse(JSON.stringify(DEF));
+try { const s = JSON.parse(localStorage.getItem('sqp-colors')||'null'); if (s) for (const k in s) if (COL[k]) COL[k] = s[k]; } catch(e) {}
+const saveCol = () => { try { localStorage.setItem('sqp-colors', JSON.stringify(COL)); } catch(e) {} };
+
+/* ---------- state ---------- */
+const ST = { z:17, sq:null, gpx:[], wand:[], planned:{14:new Set(),17:new Set()}, marks:{14:new Map(),17:new Map()}, auto:{14:new Map(),17:new Map()},
+  tool:'', thr:{14:10,17:20}, base:{}, after:null, bridges:[], files:[], restoring:false };
+const $ = id => document.getElementById(id);
+const msg = t => { $('msg').textContent = t; };
+const fmt = n => n.toLocaleString('en-GB');
+
+/* ---------- tile maths ---------- */
+const lon2x = (lon,z) => (lon+180)/360*Math.pow(2,z);
+const lat2y = (lat,z) => { const r = lat*Math.PI/180; return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*Math.pow(2,z); };
+const y2lat = (y,z) => { const n = Math.PI-2*Math.PI*y/Math.pow(2,z); return 180/Math.PI*Math.atan(0.5*(Math.exp(n)-Math.exp(-n))); };
+const x2lon = (x,z) => x/Math.pow(2,z)*360-180;
+const kx = k => Math.floor(k/K), ky = k => k%K;
+const plus = k => [k, k+K, k-K, k+1, k-1];
+const status = (k, z) => { const m = ST.marks[z].get(k); if (m) return m === 'ok' ? '' : m; return ST.auto[z].get(k) || ''; };
+
+function rasterize(rings, z) {
+  const rows = new Map();
+  for (const ring of rings) {
+    for (let i = 0; i < ring.length-1; i++) {
+      const x0 = Math.round(lon2x(ring[i][0],z)), y0 = Math.round(lat2y(ring[i][1],z));
+      const x1 = Math.round(lon2x(ring[i+1][0],z)), y1 = Math.round(lat2y(ring[i+1][1],z));
+      if (x0 !== x1 || y0 === y1) continue;
+      for (let y = Math.min(y0,y1); y < Math.max(y0,y1); y++) { let r = rows.get(y); if (!r) rows.set(y, r = []); r.push(x0); }
+    }
+  }
+  const S = new Set();
+  for (const [y,xs] of rows) { xs.sort((a,b)=>a-b); for (let i = 0; i+1 < xs.length; i += 2) for (let x = xs[i]; x < xs[i+1]; x++) S.add(x*K+y); }
+  return S;
+}
+
+/* any polygon (normalised mercator rings) -> tiles whose centre is inside, even-odd */
+function rasterizePoly(rings, z, out) {
+  const n = Math.pow(2,z), rows = new Map();
+  for (const f of rings) for (let i = 0; i+3 < f.length; i += 2) {
+    const ax = f[i]*n, ay = f[i+1]*n, bx = f[i+2]*n, by = f[i+3]*n;
+    if (ay === by) continue;
+    const y0 = Math.ceil(Math.min(ay,by)-0.5), y1 = Math.ceil(Math.max(ay,by)-0.5);
+    for (let y = y0; y < y1; y++) { const yc = y+0.5, x = ax+(bx-ax)*(yc-ay)/(by-ay); let r = rows.get(y); if (!r) rows.set(y, r = []); r.push(x); }
+  }
+  for (const [y,xs] of rows) { xs.sort((a,b)=>a-b); for (let i = 0; i+1 < xs.length; i += 2) for (let x = Math.ceil(xs[i]-0.5); x < Math.ceil(xs[i+1]-0.5); x++) out.add(x*K+y); }
+}
+
+function analyze(V) {
+  const inner = new Set();
+  for (const k of V) if (V.has(k+K) && V.has(k-K) && V.has(k+1) && V.has(k-1)) inner.add(k);
+  const lab = new Map(), sizes = [0], sx = [0], sy = [0], rep = [0];
+  let id = 0;
+  for (const k of inner) {
+    if (lab.has(k)) continue;
+    id++; let n = 0, ax = 0, ay = 0; const st = [k]; lab.set(k,id);
+    while (st.length) { const t = st.pop(); n++; ax += kx(t); ay += ky(t);
+      for (const u of [t+K,t-K,t+1,t-1]) if (inner.has(u) && !lab.has(u)) { lab.set(u,id); st.push(u); } }
+    sizes.push(n); sx.push(ax/n); sy.push(ay/n); rep.push(k);
+  }
+  let yardId = 0; for (let i = 1; i < sizes.length; i++) if (!yardId || sizes[i] > sizes[yardId]) yardId = i;
+  const yard = new Set(); if (yardId) for (const [k,l] of lab) if (l === yardId) yard.add(k);
+  return { V, inner, lab, sizes, sx, sy, rep, yardId, yard, uber: uber(V) };
+}
+
+function uber(V) {
+  const arr = Array.from(V).sort((a,b) => (a%K)-(b%K) || a-b);
+  const dp = new Map(); let best = 0, bk = 0;
+  for (const k of arr) { const v = 1+Math.min(dp.get(k-K)||0, dp.get(k-1)||0, dp.get(k-K-1)||0); dp.set(k,v); if (v > best) { best = v; bk = k; } }
+  return { size: best, x1: kx(bk), y1: ky(bk) };
+}
+
+/* exact gain of new tiles M, given analysis A of visited set T */
+function gainOf(M, T, A) {
+  const has = k => T.has(k) || M.has(k);
+  const newI = new Set();
+  for (const m of M) for (const c of plus(m)) if (!A.inner.has(c) && has(c) && has(c+K) && has(c-K) && has(c+1) && has(c-1)) newI.add(c);
+  const par = new Map(); const fd = x => { while (par.has(x) && par.get(x) !== x) x = par.get(x); return x; };
+  const un = (a,b) => { const ra = fd(a), rb = fd(b); if (ra !== rb) par.set(ra, rb); };
+  const gs = new Map(), seen = new Set(), labs = new Set(); let gid = 0;
+  for (const s0 of newI) {
+    if (seen.has(s0)) continue; gid--; let n = 0; const st = [s0]; seen.add(s0); par.set(gid,gid);
+    while (st.length) { const t = st.pop(); n++;
+      for (const u of [t+K,t-K,t+1,t-1]) { if (newI.has(u) && !seen.has(u)) { seen.add(u); st.push(u); } else if (A.lab.has(u)) { const l = A.lab.get(u); labs.add(l); un(gid, l); } } }
+    gs.set(gid, n);
+  }
+  const r = fd(A.yardId); let g = 0;
+  for (const [k,v] of gs) if (fd(k) === r) g += v;
+  for (const x of labs) if (x !== A.yardId && fd(x) === r) g += A.sizes[x];
+  return g;
+}
+
+/* bridges: cheapest path from each group >= threshold to the yard; avoids impossible tiles, difficult tiles cost 3 */
+function findBridges(T, A, thr, maxCost, z) {
+  const groups = new Map();
+  for (let i = 1; i < A.sizes.length; i++) if (i !== A.yardId && A.sizes[i] >= thr) groups.set(i, []);
+  for (const [k,l] of A.lab) { const g = groups.get(l); if (g) g.push(k); }
+  const cost = u => { let c = 0; for (const v of plus(u)) if (!T.has(v)) { const s = status(v, z); if (s === 'x') return Infinity; c += s === 'd' ? 3 : 1; } return c; };
+  const out = [];
+  for (const [id, tiles] of groups) {
+    const dist = new Map(), prev = new Map(), h = new Heap(); let end = null, steps = 0;
+    for (const t of tiles) { dist.set(t,0); h.push(0,t); }
+    while (h.size()) {
+      const [d,t] = h.pop(); if (d > dist.get(t)) continue;
+      if (A.yard.has(t)) { end = t; break; }
+      if (++steps > 400000) break;
+      for (const u of [t+K,t-K,t+1,t-1]) { const nd = d + cost(u); if (nd > maxCost) continue;
+        if (nd < (dist.has(u) ? dist.get(u) : 1e9)) { dist.set(u,nd); prev.set(u,t); h.push(nd,u); } }
+    }
+    if (end === null) continue;
+    const M = new Set(); let t = end;
+    while (prev.has(t)) { for (const v of plus(t)) if (!T.has(v)) M.add(v); t = prev.get(t); }
+    if (!M.size) continue;
+    const g = gainOf(M, T, A);
+    let nd = 0; for (const k of M) if (status(k, z) === 'd') nd++;
+    if (g > 0) out.push({ size: A.sizes[id], tiles: M, gain: g, diff: nd });
+  }
+  return out.sort((a,b) => b.gain/b.tiles.size - a.gain/a.tiles.size);
+}
+
+class Heap { constructor(){ this.a = []; } size(){ return this.a.length; }
+  push(p,v){ const a = this.a; a.push([p,v]); let i = a.length-1; while (i > 0) { const j = (i-1)>>1; if (a[j][0] <= a[i][0]) break; [a[i],a[j]] = [a[j],a[i]]; i = j; } }
+  pop(){ const a = this.a, top = a[0], last = a.pop(); if (a.length) { a[0] = last; let i = 0; for (;;) { const l = 2*i+1, r = l+1; let m = i;
+      if (l < a.length && a[l][0] < a[m][0]) m = l; if (r < a.length && a[r][0] < a[m][0]) m = r; if (m === i) break; [a[i],a[m]] = [a[m],a[i]]; i = m; } } return top; } }
+
+/* ---------- file parsing ---------- */
+function parseSquadrats(text) {
+  const out = { sizes:{}, rings:{} };
+  for (const pm of text.split('<Placemark>').slice(1)) {
+    const name = (pm.match(/<name>([^<]*)<\/name>/)||[])[1]; if (!name) continue;
+    const size = (pm.match(/<Data name="size"><value>([^<]*)<\/value>/)||[])[1];
+    out.sizes[name] = size ? +size : null;
+    const rings = [];
+    for (const m of pm.matchAll(/<coordinates>([^<]*)<\/coordinates>/g))
+      rings.push(m[1].trim().split(/\s+/).map(p => { const [a,b] = p.split(','); return [+a,+b]; }));
+    out.rings[name] = rings;
+  }
+  if (!out.rings.squadrats && !out.rings.squadratinhos) throw new Error('not a Squadrats export');
+  return out;
+}
+
+function parseGPX(text) {
+  const d = new DOMParser().parseFromString(text, 'application/xml');
+  const segs = [];
+  for (const seg of d.querySelectorAll('trkseg, rte')) {
+    const pts = Array.from(seg.querySelectorAll('trkpt, rtept')).map(p => [+p.getAttribute('lat'), +p.getAttribute('lon')]);
+    if (pts.length) segs.push(pts);
+  }
+  const wpts = Array.from(d.querySelectorAll('wpt')).map(p => [+p.getAttribute('lat'), +p.getAttribute('lon')]);
+  const name = (d.querySelector('trk > name, metadata > name, rte > name')||{}).textContent;
+  return { segs, wpts: segs.length ? [] : wpts, name };
+}
+
+function gpxTiles(g, z) {
+  const S = new Set();
+  for (const seg of g.segs) {
+    for (let i = 0; i < seg.length; i++) {
+      const a = seg[i], b = seg[i+1] || seg[i];
+      const ax = lon2x(a[1],z), ay = lat2y(a[0],z), bx = lon2x(b[1],z), by = lat2y(b[0],z);
+      const n = Math.max(1, Math.ceil(Math.max(Math.abs(bx-ax), Math.abs(by-ay))*10));
+      for (let j = 0; j <= n; j++) { const t = j/n; S.add(Math.floor(ax+(bx-ax)*t)*K + Math.floor(ay+(by-ay)*t)); }
+    }
+  }
+  for (const w of g.wpts) S.add(Math.floor(lon2x(w[1],z))*K + Math.floor(lat2y(w[0],z)));
+  return S;
+}
+
+function parseWandrer(text) {
+  const cats = new Map(), bounds = []; let n = 0;
+  const re = /<Placemark>([\s\S]*?)<\/Placemark>/g; let m;
+  const toF = s => { const p = s.trim().split(/\s+/); const f = new Float32Array(p.length*2);
+    for (let i = 0; i < p.length; i++) { const q = p[i].split(','); f[2*i] = (+q[0]+180)/360; const r = +q[1]*Math.PI/180; f[2*i+1] = (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2; } return f; };
+  while ((m = re.exec(text))) {
+    const pm = m[1];
+    const isPoly = pm.includes('<Polygon');
+    let cat = ((pm.match(/<styleUrl>#?([^<]*)<\/styleUrl>/)||[])[1]||(isPoly ? 'achievementBoundary' : 'other')).trim();
+    if (!COL['w'+cat]) cat = 'other';
+    let arr = cats.get(cat); if (!arr) cats.set(cat, arr = []);
+    const rc = /<coordinates>([^<]*)<\/coordinates>/g; let c; const rings = [];
+    while ((c = rc.exec(pm))) { const f = toF(c[1]); arr.push(f); rings.push(f); n++; }
+    if (isPoly && rings.length) bounds.push(rings);
+  }
+  const idx = new Map(); const N = 4096;
+  for (const [cat, arr] of cats) for (const f of arr) {
+    let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+    for (let i = 0; i < f.length; i += 2) { if (f[i] < x0) x0 = f[i]; if (f[i] > x1) x1 = f[i]; if (f[i+1] < y0) y0 = f[i+1]; if (f[i+1] > y1) y1 = f[i+1]; }
+    if (cat === 'achievementBoundary' && (x1-x0)*N > 8) continue; // big boundaries: drawn per cell below
+    const line = { cat, f };
+    for (let cx = Math.floor(x0*N); cx <= Math.floor(x1*N); cx++) for (let cy = Math.floor(y0*N); cy <= Math.floor(y1*N); cy++) {
+      const key = cx*N+cy; let b = idx.get(key); if (!b) idx.set(key, b = []); b.push(line); }
+  }
+  const big = (cats.get('achievementBoundary')||[]).filter(f => { let a = 1, b = 0; for (let i = 0; i < f.length; i += 2) { if (f[i] < a) a = f[i]; if (f[i] > b) b = f[i]; } return (b-a)*N > 8; });
+  return { cats, idx, n, bounds, big };
+}
+
+/* exact grid traversal of segment a->b (tile units): calls cb(key, fraction of the segment in that tile) */
+function walkTiles(ax, ay, bx, by, cb) {
+  let x = Math.floor(ax), y = Math.floor(ay); const ex = Math.floor(bx), ey = Math.floor(by);
+  const dx = bx-ax, dy = by-ay, sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
+  const tdx = dx ? Math.abs(1/dx) : Infinity, tdy = dy ? Math.abs(1/dy) : Infinity;
+  let tx = dx ? (dx > 0 ? (x+1-ax) : (ax-x)) * tdx : Infinity, ty = dy ? (dy > 0 ? (y+1-ay) : (ay-y)) * tdy : Infinity;
+  let t0 = 0;
+  for (let guard = 0; guard < 100000; guard++) {
+    if (x === ex && y === ey) { cb(x*K+y, 1-t0); return; }
+    const t1 = Math.min(tx, ty, 1);
+    cb(x*K+y, t1-t0); t0 = t1;
+    if (t1 >= 1) return;
+    if (tx < ty) { x += sx; tx += tdx; } else { y += sy; ty += tdy; }
+  }
+}
+
+/* metres of Wandrer way per tile, and coverage tiles, at level z */
+function wandrerProfile(z) {
+  const n = Math.pow(2,z), len = new Map(), near = new Set(), cover = new Set(), E = 40075016.686;
+  for (const w of ST.wand) {
+    if (!w.on) continue;
+    for (const [cat, arr] of w.cats) {
+      if (cat === 'achievementBoundary') continue;
+      for (const f of arr) for (let i = 0; i+3 < f.length; i += 2) {
+        const ax = f[i]*n, ay = f[i+1]*n, bx = f[i+2]*n, by = f[i+3]*n;
+        const latm = Math.atan(Math.sinh(Math.PI*(1-(f[i+1]+f[i+3]))));
+        const segm = Math.hypot(f[i+2]-f[i], f[i+3]-f[i+1]) * E * Math.cos(latm);
+        walkTiles(ax, ay, bx, by, (k, fr) => len.set(k, (len.get(k)||0) + segm*fr));
+        // ways running within 8 m of a tile edge: the neighbouring tile is "near"
+        const eps = 8 / (E * Math.cos(latm) / n), mark = k => near.add(k);
+        if (Math.abs(bx-ax) >= Math.abs(by-ay)) { walkTiles(ax, ay-eps, bx, by-eps, mark); walkTiles(ax, ay+eps, bx, by+eps, mark); }
+        else { walkTiles(ax-eps, ay, bx-eps, by, mark); walkTiles(ax+eps, ay, bx+eps, by, mark); }
+      }
+    }
+    if (w.bounds.length) for (const rings of w.bounds) rasterizePoly(rings, z, cover);
+    else { const N = 4096, f = n/N; for (const key of w.idx.keys()) { const cx = Math.floor(key/N), cy = key%N; if (f >= 1) for (let x = cx*f; x < (cx+1)*f; x++) for (let y = cy*f; y < (cy+1)*f; y++) cover.add(x*K+y); } }
+  }
+  return { len, near, cover };
+}
+
+/* ---------- map ---------- */
+const map = L.map('map', { preferCanvas:true }).setView([48.13, 11.5], 10);
+const local = location.protocol === 'file:';
+const bases = {
+  'CARTO Voyager': L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom:20, subdomains:'abcd', attribution:'© OpenStreetMap, © CARTO' }),
+  'CARTO light': L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom:20, subdomains:'abcd', attribution:'© OpenStreetMap, © CARTO' }),
+  'Esri topo': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom:19, attribution:'© Esri' }),
+  'Esri satellite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom:19, attribution:'© Esri' }),
+  'OpenTopoMap': L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom:17, attribution:'© OpenStreetMap, OpenTopoMap' }),
+  [local ? 'OSM standard (needs local server)' : 'OSM standard']: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'© OpenStreetMap' }),
+  [local ? 'CyclOSM (needs local server)' : 'CyclOSM']: L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', { maxZoom:19, attribution:'© OpenStreetMap, CyclOSM' })
+};
+let baseName = 'CARTO Voyager';
+try { const b = localStorage.getItem('sqp-base'); if (b && bases[b]) baseName = b; } catch(e) {}
+bases[baseName].addTo(map);
+map.on('baselayerchange', e => { try { localStorage.setItem('sqp-base', e.name); } catch(err) {} });
+
+const TileSetLayer = L.GridLayer.extend({
+  initialize(key, opt) { L.GridLayer.prototype.initialize.call(this, Object.assign({ tileSize:256, updateWhenZooming:false }, opt||{})); this.key = key; this.idx = null; this.set = null; this.z = 17; },
+  setTiles(set, z) {
+    this.set = set; this.z = z; const sh = Math.max(0, z-10); this.sh = sh; const idx = new Map();
+    if (set) for (const k of set) { const b = (kx(k)>>sh)*65536 + (ky(k)>>sh); let a = idx.get(b); if (!a) idx.set(b, a = []); a.push(k); }
+    this.idx = idx; this.redraw(); return this;
+  },
+  createTile(c) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+    if (!this.idx || !this.idx.size) return cv;
+    const ctx = cv.getContext('2d'), z = this.z, s = Math.pow(2, z-c.z), p = 256/s;
+    const x0 = c.x*s, y0 = c.y*s, x1 = x0+s, y1 = y0+s, bs = 1<<this.sh;
+    const [col, op] = COL[this.key], set = this.set, list = [];
+    for (let bx = Math.floor(x0/bs); bx <= Math.floor((x1-1e-9)/bs); bx++)
+      for (let by = Math.floor(y0/bs); by <= Math.floor((y1-1e-9)/bs); by++) {
+        const a = this.idx.get(bx*65536+by); if (!a) continue;
+        for (const k of a) { const x = kx(k), y = ky(k); if (x+1 > x0 && x < x1 && y+1 > y0 && y < y1) list.push(k); }
+      }
+    if (!list.length) return cv;
+    ctx.fillStyle = col; ctx.globalAlpha = op;
+    for (const k of list) { const px = Math.round((kx(k)-x0)*p), py = Math.round((ky(k)-y0)*p);
+      ctx.fillRect(px, py, Math.max(1, Math.round((kx(k)+1-x0)*p)-px), Math.max(1, Math.round((ky(k)+1-y0)*p)-py)); }
+    if (p >= 2) {
+      ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = p >= 12 ? 2 : 1; ctx.beginPath();
+      for (const k of list) { const X = (kx(k)-x0)*p, Y = (ky(k)-y0)*p;
+        if (!set.has(k-1)) { ctx.moveTo(X,Y); ctx.lineTo(X+p,Y); }
+        if (!set.has(k+1)) { ctx.moveTo(X,Y+p); ctx.lineTo(X+p,Y+p); }
+        if (!set.has(k-K)) { ctx.moveTo(X,Y); ctx.lineTo(X,Y+p); }
+        if (!set.has(k+K)) { ctx.moveTo(X+p,Y); ctx.lineTo(X+p,Y+p); } }
+      ctx.stroke();
+    }
+    return cv;
+  }
+});
+
+const WandLayer = L.GridLayer.extend({
+  initialize(w) { L.GridLayer.prototype.initialize.call(this, { tileSize:256, updateWhenZooming:false, zIndex:5 }); this.w = w; },
+  createTile(c) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+    if (c.z < +$('wz').value) return cv;
+    const ctx = cv.getContext('2d'), N = 4096, sc = 256*Math.pow(2,c.z), ox = c.x*256, oy = c.y*256;
+    const f = Math.pow(2, 12-c.z), cx0 = Math.floor(c.x*f), cx1 = Math.floor((c.x+1)*f-1e-9), cy0 = Math.floor(c.y*f), cy1 = Math.floor((c.y+1)*f-1e-9);
+    const by = new Map(), seen = new Set();
+    for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
+      const b = this.w.idx.get(cx*N+cy); if (!b) continue;
+      for (const l of b) { if (seen.has(l)) continue; seen.add(l); let a = by.get(l.cat); if (!a) by.set(l.cat, a = []); a.push(l.f); } }
+    if (this.w.big.length) { let a = by.get('achievementBoundary'); if (!a) by.set('achievementBoundary', a = []); a.push(...this.w.big); }
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const cat of ['achievementBoundary','other','Traveled','UntraveledUnpaved','Untraveled']) {
+      const arr = by.get(cat); if (!arr || !this.w.show[cat]) continue;
+      const [col, op] = COL['w'+cat]; ctx.strokeStyle = col; ctx.globalAlpha = op; ctx.beginPath();
+      ctx.lineWidth = cat === 'achievementBoundary' ? 2 : (c.z >= 15 ? 3 : c.z >= 13 ? 2 : 1.2);
+      for (const f of arr) { ctx.moveTo(f[0]*sc-ox, f[1]*sc-oy); for (let i = 2; i < f.length; i += 2) ctx.lineTo(f[i]*sc-ox, f[i+1]*sc-oy); }
+      ctx.stroke();
+    }
+    return cv;
+  }
+});
+
+const L_ = {};
+['visited','second','yard','linked','newyard','newtiles','imp','diff','bridge','planned'].forEach((k,i) => { L_[k] = new TileSetLayer(k, { zIndex: 10+i }).addTo(map); });
+const uberLayer = L.layerGroup().addTo(map), labelLayer = L.layerGroup().addTo(map), brLabels = L.layerGroup().addTo(map), gpxLayer = L.layerGroup().addTo(map);
+L.control.layers(bases, { 'Visited tiles':L_.visited, 'Yard':L_.yard, 'Secondary groups':L_.second, 'Group labels':labelLayer, 'Übersquadrat':uberLayer,
+  'New tiles':L_.newtiles, 'Yard gained':L_.newyard, 'Groups connected':L_.linked, 'Impossible tiles':L_.imp, 'Difficult tiles':L_.diff,
+  'Bridges':L_.bridge, 'Bridge labels':brLabels, 'Planned tiles':L_.planned, 'GPX tracks':gpxLayer }, { collapsed:true }).addTo(map);
+
+/* ---------- computing and drawing ---------- */
+function extraSet(z) {
+  const E = new Set();
+  for (const g of ST.gpx) if (g.on) for (const k of g.tiles[z]) E.add(k);
+  for (const k of ST.planned[z]) E.add(k);
+  return E;
+}
+function baseOf(z) { if (!ST.sq) return null; if (!ST.base[z]) ST.base[z] = analyze(ST.sq.V[z]); return ST.base[z]; }
+function soloEffect(g, z) {
+  if (g.eff[z]) return g.eff[z];
+  const B = baseOf(z), U = new Set(B.V); let nw = 0;
+  for (const k of g.tiles[z]) if (!U.has(k)) { U.add(k); nw++; }
+  const A = analyze(U);
+  return g.eff[z] = { nw, dy: A.yard.size - B.yard.size, du: A.uber.size - B.uber.size };
+}
+
+let timer = null;
+function schedule() { clearTimeout(timer); msg('Computing…'); timer = setTimeout(recompute, 30); }
+
+function drawMarks() {
+  const z = ST.z, imp = new Set(), dif = new Set();
+  for (const [k,v] of ST.auto[z]) { if (v === 'x') imp.add(k); else if (v === 'd') dif.add(k); }
+  for (const [k,v] of ST.marks[z]) { imp.delete(k); dif.delete(k); if (v === 'x') imp.add(k); else if (v === 'd') dif.add(k); }
+  L_.imp.setTiles(imp, z); L_.diff.setTiles(dif, z);
+}
+
+function recompute() {
+  const z = ST.z, B = baseOf(z);
+  drawMarks(); L_.planned.setTiles(ST.planned[z], z);
+  if (!B) { msg(''); return; }
+  const t0 = performance.now();
+  const E = extraSet(z), V = B.V;
+  const newT = new Set(); for (const k of E) if (!V.has(k)) newT.add(k);
+  let A = B, T = V;
+  if (newT.size) { T = new Set(V); for (const k of newT) T.add(k); A = analyze(T); }
+  ST.after = A;
+  const newYard = new Set(); for (const k of A.yard) if (!B.yard.has(k)) newYard.add(k);
+  const linked = [], linkedSet = new Set();
+  if (A !== B) for (let i = 1; i < B.sizes.length; i++) if (i !== B.yardId && A.yard.has(B.rep[i])) linked.push(i);
+  if (linked.length) { const ls = new Set(linked); for (const [k,l] of B.lab) if (ls.has(l)) linkedSet.add(k); }
+  const thr = ST.thr[z], sec = new Set();
+  for (const [k,l] of A.lab) if (l !== A.yardId && A.sizes[l] >= thr) sec.add(k);
+
+  L_.visited.setTiles(V, z); L_.yard.setTiles(B.yard, z); L_.second.setTiles(sec, z);
+  L_.newyard.setTiles(newYard, z); L_.newtiles.setTiles(newT, z); L_.linked.setTiles(linkedSet, z);
+
+  uberLayer.clearLayers();
+  const ub = (U, dash) => { if (!U.size) return; const x0 = U.x1-U.size+1, y0 = U.y1-U.size+1;
+    L.rectangle([[y2lat(U.y1+1,z), x2lon(x0,z)], [y2lat(y0,z), x2lon(U.x1+1,z)]], { color:COL.uber[0], weight:3, fill:false, dashArray:dash, interactive:false }).addTo(uberLayer); };
+  ub(A.uber, null); if (A !== B && (A.uber.size !== B.uber.size || A.uber.x1 !== B.uber.x1)) ub(B.uber, '6 6');
+
+  labelLayer.clearLayers();
+  for (let i = 1; i < A.sizes.length; i++) if (i !== A.yardId && A.sizes[i] >= thr) addLabel(A.sx[i]+0.5, A.sy[i]+0.5, z, fmt(A.sizes[i]));
+
+  renderStats(B, A, newT, newYard, linked);
+  if ($('autoBr').checked) runBridges(); else { L_.bridge.setTiles(null, z); brLabels.clearLayers(); $('bridges').textContent = ''; }
+  msg((ST.note ? ST.note + ' ' : '') + `Computed in ${Math.round(performance.now()-t0)} ms.`); ST.note = '';
+  saveSettings();
+}
+
+function addLabel(x, y, z, text, cls, layer) {
+  L.marker([y2lat(y,z), x2lon(x,z)], { interactive:false, icon: L.divIcon({ className:'', html:`<span class="lbl${cls?' '+cls:''}">${text}</span>`, iconSize:null }) }).addTo(layer || labelLayer);
+}
+
+function fitTiles(tiles, z, maxZoom) {
+  const xs = [...tiles].map(kx), ys = [...tiles].map(ky);
+  map.fitBounds([[y2lat(Math.max(...ys)+1,z), x2lon(Math.min(...xs),z)], [y2lat(Math.min(...ys),z), x2lon(Math.max(...xs)+1,z)]], { maxZoom: maxZoom||18, padding:[60,60] });
+}
+
+function runBridges() {
+  const z = ST.z, A = ST.after; if (!A) return;
+  const t0 = performance.now(); brLabels.clearLayers();
+  const br = findBridges(A.V, A, ST.thr[z], 20, z).filter(b => b.tiles.size <= 20);
+  ST.bridges = br;
+  const all = new Set(); br.forEach(b => b.tiles.forEach(k => all.add(k)));
+  L_.bridge.setTiles(all, z);
+  const box = $('bridges'); box.textContent = '';
+  if (!br.length) { box.textContent = 'No bridge under 20 tiles.'; return; }
+  for (const b of br) b.inc = br.find(o => o !== b && o.tiles.size < b.tiles.size && [...o.tiles].every(k => b.tiles.has(k)));
+  const labeled = new Set();
+  const head = document.createElement('div'); head.className = 'help'; head.textContent = `${br.length} bridge(s), computed in ${Math.round(performance.now()-t0)} ms. Click: zoom · double-click: add to planned.`; box.append(head);
+  for (const b of br.slice(0, 15)) {
+    const d = document.createElement('div'); d.className = 'item'; d.style.cursor = 'pointer';
+    const t = document.createElement('div'); t.textContent = `Group of ${fmt(b.size)}: ${b.tiles.size} tile${b.tiles.size>1?'s':''} → +${fmt(b.gain)}`;
+    const s = document.createElement('small');
+    s.textContent = `${Math.round(b.gain/b.tiles.size)} per tile` + (b.diff ? ` · ${b.diff} difficult tile${b.diff>1?'s':''}` : '') + (b.inc ? ` · includes the bridge to the group of ${fmt(b.inc.size)}` : '');
+    d.append(t, s); box.append(d);
+    d.onclick = () => fitTiles(b.tiles, z, 16);
+    d.ondblclick = () => { b.tiles.forEach(k => ST.planned[z].add(k)); toolInfo(); schedule(); };
+    const k0 = [...b.tiles].find(k => !labeled.has(k));
+    if (k0 !== undefined) { b.tiles.forEach(k => labeled.add(k)); addLabel(kx(k0)+0.5, ky(k0)+0.5, z, `bridge → ${fmt(b.size)}: +${fmt(b.gain)}`, 'br', brLabels); }
+  }
+}
+
+function renderStats(B, A, newT, newYard, linked) {
+  const z = ST.z, sz = ST.sq.sizes, kn = z === 17 ? ['squadratinhos','yardinho','ubersquadratinho'] : ['squadrats','yard','ubersquadrat'];
+  const chk = (v, ref) => ref == null ? '' : (v === ref ? ' <span class="ok">✓</span>' : ` <span class="ko">≠ ${fmt(ref)} in export</span>`);
+  $('base').innerHTML = `<span>Visited tiles</span><b>${fmt(B.V.size)}${chk(B.V.size, sz[kn[0]])}</b>
+    <span>${z===17?'Yardinho':'Yard'}</span><b>${fmt(B.yard.size)}${chk(B.yard.size, sz[kn[1]])}</b>
+    <span>${z===17?'Übersquadratinho':'Übersquadrat'}</span><b>${B.uber.size} × ${B.uber.size}${chk(B.uber.size, sz[kn[2]])}</b>`;
+  const box = $('linked'); box.textContent = '';
+  if (A === B) { const sel = ST.gpx.some(g => g.on) || ST.planned[z].size; $('after').innerHTML = `<span>${sel ? 'No new tile at this level.' : 'Nothing selected.'}</span>`; return; }
+  const d = (a,b) => a > b ? ` <span class="up">+${fmt(a-b)}</span>` : '';
+  $('after').innerHTML = `<span>New tiles</span><b class="up">+${fmt(newT.size)}</b>
+    <span>${z===17?'Yardinho':'Yard'}</span><b>${fmt(B.yard.size)} → ${fmt(A.yard.size)}${d(A.yard.size,B.yard.size)}</b>
+    <span>Übersquadrat${z===17?'inho':''}</span><b>${B.uber.size} → ${A.uber.size}${d(A.uber.size,B.uber.size)}</b>`;
+  if (linked.length) {
+    const big = linked.map(i => B.sizes[i]).sort((a,b) => b-a);
+    const h = document.createElement('div'); h.className = 'help'; h.style.marginTop = '6px';
+    h.textContent = `${linked.length} group(s) connected to the yard, ${fmt(big.reduce((a,b)=>a+b,0))} tiles:`;
+    const ch = document.createElement('div'); ch.className = 'chips';
+    big.slice(0, 20).forEach(s => { const c = document.createElement('span'); c.className = 'chip'; c.textContent = fmt(s); ch.append(c); });
+    box.append(h, ch);
+  }
+}
+
+/* ---------- lists ---------- */
+const GPX_COLS = ['#e6007e','#ff6d00','#2962ff','#00897b','#6d4c41','#c51162','#304ffe'];
+function renderGpx() {
+  const box = $('gpxs'); box.textContent = ''; gpxLayer.clearLayers();
+  if (!ST.gpx.length) { box.textContent = 'None.'; return; }
+  for (const g of ST.gpx) {
+    for (const s of g.segs) L.polyline(s, { color:g.color, weight:3, opacity: g.on ? 0.9 : 0.25, interactive:false }).addTo(gpxLayer);
+    for (const w of g.wpts) L.circleMarker(w, { radius:5, color:g.color, weight:2, interactive:false }).addTo(gpxLayer);
+    const it = document.createElement('div'); it.className = 'item';
+    const r = document.createElement('div'); r.className = 'row';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = g.on; cb.onchange = () => { g.on = cb.checked; renderGpx(); schedule(); };
+    const cc = document.createElement('input'); cc.type = 'color'; cc.value = g.color; cc.oninput = () => { g.color = cc.value; renderGpx(); saveSettings(); };
+    const nm = document.createElement('span'); nm.className = 'grow'; nm.textContent = g.name; nm.title = g.name;
+    const zb = document.createElement('button'); zb.className = 'lnk'; zb.textContent = 'zoom'; zb.onclick = () => map.fitBounds(L.latLngBounds([].concat(...g.segs, g.wpts)), { padding:[30,30] });
+    const del = document.createElement('button'); del.className = 'lnk'; del.textContent = '✕'; del.title = 'Remove';
+    del.onclick = () => { ST.gpx = ST.gpx.filter(x => x !== g); dropFile(g.fid); renderGpx(); schedule(); };
+    r.append(cb, cc, nm, zb, del);
+    const sm = document.createElement('small');
+    if (ST.sq) { const e = soloEffect(g, ST.z); sm.textContent = `Alone: +${fmt(e.nw)} tiles · yard +${fmt(e.dy)} · über +${e.du} · ${g.km.toFixed(1)} km`; }
+    else sm.textContent = `${g.km.toFixed(1)} km`;
+    it.append(r, sm); box.append(it);
+  }
+}
+
+function renderWand() {
+  const box = $('wands'); box.textContent = '';
+  if (!ST.wand.length) { box.textContent = 'None.'; return; }
+  for (const w of ST.wand) {
+    const it = document.createElement('div'); it.className = 'item';
+    const r = document.createElement('div'); r.className = 'row';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = w.on;
+    cb.onchange = () => { w.on = cb.checked; if (w.on) w.layer.addTo(map); else map.removeLayer(w.layer); saveSettings(); };
+    const nm = document.createElement('span'); nm.className = 'grow'; nm.textContent = w.name; nm.title = w.name;
+    const del = document.createElement('button'); del.className = 'lnk'; del.textContent = '✕';
+    del.onclick = () => { map.removeLayer(w.layer); ST.wand = ST.wand.filter(x => x !== w); dropFile(w.fid); renderWand(); saveSettings(); };
+    r.append(cb, nm, del);
+    const cats = document.createElement('small');
+    for (const [cat, arr] of w.cats) {
+      const l = document.createElement('label'); l.style.marginRight = '8px';
+      const c = document.createElement('input'); c.type = 'checkbox'; c.checked = w.show[cat];
+      c.onchange = () => { w.show[cat] = c.checked; w.layer.redraw(); saveSettings(); };
+      l.append(c, ' ' + (LABELS['w'+cat]||cat).replace('Wandrer: ','') + ` (${fmt(arr.length)})`); cats.append(l);
+    }
+    it.append(r, cats); box.append(it);
+  }
+}
+
+function renderColors() {
+  const t = $('colors'); t.textContent = '';
+  for (const k in DEF) {
+    const tr = document.createElement('tr');
+    const a = document.createElement('td'); a.textContent = LABELS[k];
+    const b = document.createElement('td'); const c = document.createElement('input'); c.type = 'color'; c.value = COL[k][0]; b.append(c);
+    const d = document.createElement('td'); const o = document.createElement('input'); o.type = 'range'; o.min = 0; o.max = 1; o.step = 0.05; o.value = COL[k][1]; d.append(o);
+    const upd = () => { COL[k] = [c.value, +o.value]; saveCol(); refreshStyles(); };
+    c.oninput = upd; o.oninput = upd;
+    tr.append(a, b, d); t.append(tr);
+  }
+}
+function refreshStyles() { Object.values(L_).forEach(l => l.redraw()); ST.wand.forEach(w => w.layer.redraw()); if (ST.after) schedule(); }
+
+/* ---------- click tool ---------- */
+const TOOL_HELP = { '':'Pick a tool, then click tiles on the map.', plan:'Click a tile to add or remove it from the planned tiles.',
+  x:'Click a tile to mark it impossible (click again to remove the mark).', d:'Click a tile to mark it difficult (click again to remove the mark).',
+  ok:'Click a tile to mark it reachable: it overrides the automatic detection.' };
+function toolInfo() {
+  const z = ST.z, n = ST.planned[z].size, m = ST.marks[z].size;
+  $('toolInfo').textContent = TOOL_HELP[ST.tool] + ` ${n} planned, ${m} manual mark(s) at this level.`;
+}
+$('tool').onclick = e => { const b = e.target.closest('button'); if (!b) return; ST.tool = b.dataset.t;
+  [...$('tool').children].forEach(x => x.classList.toggle('on', x === b)); map.getContainer().style.cursor = ST.tool ? 'crosshair' : ''; toolInfo(); };
+map.on('click', e => {
+  if (!ST.tool || !ST.sq) return;
+  const z = ST.z, k = Math.floor(lon2x(e.latlng.lng,z))*K + Math.floor(lat2y(e.latlng.lat,z));
+  if (ST.tool === 'plan') { if (ST.planned[z].has(k)) ST.planned[z].delete(k); else ST.planned[z].add(k); }
+  else { if (ST.marks[z].get(k) === ST.tool) ST.marks[z].delete(k); else ST.marks[z].set(k, ST.tool); }
+  toolInfo(); schedule();
+});
+$('planClear').onclick = () => { ST.planned[ST.z].clear(); toolInfo(); schedule(); };
+$('planExport').onclick = () => {
+  const z = ST.z, pts = [...ST.planned[z]];
+  if (!pts.length) { msg('No planned tile to export.'); return; }
+  const w = pts.map((k,i) => `<wpt lat="${y2lat(ky(k)+0.5,z).toFixed(6)}" lon="${x2lon(kx(k)+0.5,z).toFixed(6)}"><name>Tile ${i+1}</name></wpt>`).join('\n');
+  const blob = new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="The Square Squire" xmlns="http://www.topografix.com/GPX/1/1">\n${w}\n</gpx>`], { type:'application/gpx+xml' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `planned-tiles-z${z}.gpx`; a.click();
+};
+
+/* ---------- unreachable detection ---------- */
+function detect() {
+  const z = ST.z, B = baseOf(z);
+  if (!B) { $('detectInfo').textContent = 'Load a Squadrats export first.'; return; }
+  if (!ST.wand.some(w => w.on)) { $('detectInfo').textContent = 'Load (and show) at least one Wandrer export first.'; return; }
+  const t0 = performance.now();
+  const { len, near, cover } = wandrerProfile(z);
+  const V = B.V, cand = new Set();
+  for (const k of V) { if (V.has(k+K) && V.has(k-K) && V.has(k+1) && V.has(k-1) && V.has(k+K+1) && V.has(k-K-1) && V.has(k+K-1) && V.has(k-K+1)) continue;
+    for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) { const u = k+dx*K+dy; if (!V.has(u)) cand.add(u); } }
+  const lim = (+$('dthr').value||0) * (z === 14 ? 8 : 1), res = new Map(); let nx = 0, nd = 0, nout = 0;
+  for (const u of cand) {
+    if (!cover.has(u)) { nout++; continue; }
+    const l = len.get(u) || 0;
+    if (l === 0 && !near.has(u)) { res.set(u, 'x'); nx++; } else if (l < lim) { res.set(u, 'd'); nd++; }
+  }
+  ST.auto[z] = res;
+  $('detectInfo').textContent = `${fmt(cand.size)} tiles checked: ${fmt(nx)} impossible, ${fmt(nd)} difficult; ${fmt(nout)} outside the Wandrer coverage were not judged. (${Math.round(performance.now()-t0)} ms)`;
+  schedule();
+}
+$('detect').onclick = () => { $('detectInfo').textContent = 'Detecting…'; setTimeout(detect, 20); };
+$('clearAuto').onclick = () => { ST.auto[ST.z] = new Map(); $('detectInfo').textContent = ''; schedule(); };
+
+/* ---------- controls ---------- */
+$('lvl').onclick = e => { const z = +e.target.dataset.z; if (!z) return; ST.z = z;
+  [...$('lvl').children].forEach(b => b.classList.toggle('on', +b.dataset.z === z));
+  $('thr').value = ST.thr[z]; $('thrv').textContent = ST.thr[z]; toolInfo(); renderGpx(); schedule(); };
+$('thr').oninput = () => { ST.thr[ST.z] = +$('thr').value; $('thrv').textContent = $('thr').value; schedule(); };
+$('wz').oninput = () => { $('wzv').textContent = $('wz').value; ST.wand.forEach(w => w.layer.redraw()); saveSettings(); };
+$('brBtn').onclick = () => { msg('Computing bridges…'); setTimeout(() => { runBridges(); msg(''); }, 20); };
+$('autoBr').onchange = () => schedule();
+$('colReset').onclick = () => { COL = JSON.parse(JSON.stringify(DEF)); saveCol(); renderColors(); refreshStyles(); };
+$('dthr').onchange = () => saveSettings();
+
+/* ---------- persistence (IndexedDB) ---------- */
+let dbp = null;
+function db() {
+  if (!dbp) dbp = new Promise((res, rej) => { const r = indexedDB.open('square-squire', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  return dbp;
+}
+async function dbSet(key, val) { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('kv','readwrite'); t.objectStore('kv').put(val, key); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+async function dbGet(key) { const d = await db(); return new Promise((res, rej) => { const r = d.transaction('kv').objectStore('kv').get(key); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function dbClear() { const d = await db(); return new Promise(res => { const t = d.transaction('kv','readwrite'); t.objectStore('kv').clear(); t.oncomplete = res; }); }
+
+let fidSeq = 1;
+const canHandle = 'showOpenFilePicker' in window;
+/* remembers which files were opened (name, and a file handle on Chrome/Edge), never their content */
+function rememberFile(name, kind, handle) {
+  const fid = fidSeq++;
+  if (!ST.restoring) { ST.files.push({ fid, kind, name, handle: handle || null }); saveFiles(); }
+  return fid;
+}
+function dropFile(fid) { ST.files = ST.files.filter(f => f.fid !== fid); saveFiles(); }
+function saveFiles() {
+  if (!$('persist').checked || ST.restoring) return;
+  const list = ST.files.map(({ fid, kind, name, handle }) => ({ fid, kind, name, handle }));
+  dbSet('files', list).catch(() => dbSet('files', list.map(f => Object.assign({}, f, { handle: null }))).catch(() => {}));
+}
+
+let saveT = null;
+function saveSettings() {
+  if (!$('persist').checked || ST.restoring) return;
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    const ser = m => ({ 14: [...m[14]], 17: [...m[17]] });
+    const s = { z: ST.z, thr: ST.thr, wz: +$('wz').value, dthr: +$('dthr').value, autoBr: $('autoBr').checked,
+      planned: ser(ST.planned), marks: ser(ST.marks), auto: ser(ST.auto),
+      gpx: ST.gpx.map(g => ({ name: g.file, on: g.on, color: g.color })), wand: ST.wand.map(w => ({ name: w.file, on: w.on, show: w.show })) };
+    // keep the settings of listed files that are not reopened yet
+    const keep = (prev, cur, kind) => cur.concat((prev||[]).filter(p => !cur.some(c => c.name === p.name) && ST.files.some(f => f.kind === kind && f.name === p.name)));
+    if (ST.saved) { s.gpx = keep(ST.saved.gpx, s.gpx, 'gpx'); s.wand = keep(ST.saved.wand, s.wand, 'wandrer'); }
+    ST.saved = s;
+    dbSet('settings', s).catch(() => {});
+  }, 400);
+}
+$('persist').onchange = () => { try { localStorage.setItem('sqp-persist', $('persist').checked ? '1' : '0'); } catch(e) {}
+  if ($('persist').checked) { saveFiles(); saveSettings(); } };
+$('forget').onclick = async () => { try { await dbClear(); ST.files = []; ST.saved = null; $('last').textContent = ''; msg('Saved list and settings forgotten.'); } catch(e) { msg(e.message); } };
+
+/* apply saved per-file settings (by file name) to a GPX or Wandrer just loaded */
+function applyFileSettings(o, kind) {
+  const s = ST.saved; if (!s) return;
+  const e = (kind === 'gpx' ? s.gpx : s.wand || []).find(x => x.name === o.file); if (!e) return;
+  o.on = e.on;
+  if (kind === 'gpx') o.color = e.color || o.color;
+  else { Object.assign(o.show, e.show || {}); if (!o.on) map.removeLayer(o.layer); o.layer.redraw(); }
+}
+
+const KIND = { squadrats:'Squadrats export', gpx:'GPX', wandrer:'Wandrer' };
+function renderLast() {
+  const box = $('last'); box.textContent = '';
+  const loaded = f => f.kind === 'gpx' ? ST.gpx.some(g => g.file === f.name) : f.kind === 'wandrer' ? ST.wand.some(w => w.file === f.name) : ST.sqName === f.name;
+  const pending = ST.files.filter(f => !loaded(f));
+  if (!pending.length) return;
+  const it = document.createElement('div'); it.className = 'item';
+  const h = document.createElement('div'); h.textContent = 'Last session';
+  const ul = document.createElement('small');
+  ul.textContent = pending.map(f => `${KIND[f.kind]}: ${f.name}`).join(' · ');
+  it.append(h, ul);
+  const withH = pending.filter(f => f.handle);
+  if (withH.length) {
+    const b = document.createElement('button'); b.className = 'btn'; b.style.marginTop = '6px';
+    b.textContent = withH.length === pending.length ? 'Reopen these files' : `Reopen ${withH.length} of them`;
+    b.onclick = () => reopen(withH);
+    it.append(b);
+  }
+  if (withH.length < pending.length) {
+    const n = document.createElement('small'); n.style.marginTop = '4px';
+    n.textContent = !canHandle ? 'This browser cannot reopen files by itself: drop them again (Chrome or Edge can).' : withH.length ? 'Drop the others again to reload them.' : 'Drop them again to reload them (files opened with the drop zone button or by drag and drop in Chrome/Edge can be reopened with one click next time).';
+    it.append(n);
+  }
+  box.append(it);
+}
+
+async function reopen(list) {
+  const order = { squadrats:0, wandrer:1, gpx:2 };
+  list = list.slice().sort((a,b) => order[a.kind]-order[b.kind]);
+  for (const f of list) {
+    try {
+      let p = await f.handle.queryPermission({ mode:'read' });
+      if (p !== 'granted') p = await f.handle.requestPermission({ mode:'read' });
+      if (p !== 'granted') { msg(`Access to ${f.name} was not granted.`); break; }
+      const file = await f.handle.getFile();
+      msg(`Reading ${f.name}…`); await new Promise(r => setTimeout(r, 10));
+      await loadOne(file, f.name, f.handle);
+    } catch (e) { msg(`${f.name}: ${e.message} — drop it again.`); console.error(e); break; }
+  }
+  renderLast();
+}
+
+async function restore() {
+  try { if (localStorage.getItem('sqp-persist') === '0') { $('persist').checked = false; return; } } catch(e) {}
+  let files, s;
+  try { files = await dbGet('files'); s = await dbGet('settings'); } catch(e) { msg('This browser does not allow remembering anything here.'); return; }
+  // older versions stored whole files: drop the content, keep the names
+  if (files && files.some(f => f.blob)) { files = files.map(({ fid, kind, name, handle }) => ({ fid, kind, name, handle: handle || null })); dbSet('files', files).catch(() => {}); }
+  ST.files = files || []; ST.saved = s || null;
+  for (const f of ST.files) fidSeq = Math.max(fidSeq, (f.fid||0)+1);
+  if (s) {
+    ST.thr = s.thr || ST.thr; $('wz').value = s.wz || 10; $('wzv').textContent = $('wz').value; $('dthr').value = s.dthr ?? 40; $('autoBr').checked = s.autoBr !== false;
+    const de = (o, mk) => ({ 14: mk(o?.[14]||[]), 17: mk(o?.[17]||[]) });
+    ST.planned = de(s.planned, a => new Set(a)); ST.marks = de(s.marks, a => new Map(a)); ST.auto = de(s.auto, a => new Map(a));
+    if (s.z) { ST.z = s.z; [...$('lvl').children].forEach(b => b.classList.toggle('on', +b.dataset.z === ST.z)); }
+    $('thr').value = ST.thr[ST.z]; $('thrv').textContent = ST.thr[ST.z];
+    let nx = 0, nd = 0; for (const v of ST.auto[ST.z].values()) v === 'x' ? nx++ : nd++;
+    if (nx+nd) $('detectInfo').textContent = `Remembered detection: ${fmt(nx)} impossible, ${fmt(nd)} difficult. Run it again after loading new Wandrer exports.`;
+    toolInfo(); drawMarks(); L_.planned.setTiles(ST.planned[ST.z], ST.z);
+  }
+  renderLast();
+}
+
+/* ---------- loading ---------- */
+const drop = $('drop');
+drop.onclick = async () => {
+  if (!canHandle) return $('file').click();
+  try {
+    const hs = await window.showOpenFilePicker({ multiple:true, types:[{ description:'Squadrats, GPX, Wandrer', accept:{ 'application/octet-stream':['.kml','.kmz','.gpx'] } }] });
+    loadFiles(hs.map(h => ({ handle:h })));
+  } catch (e) { if (e.name !== 'AbortError') $('file').click(); }
+};
+$('file').onchange = e => { loadFiles([...e.target.files].map(f => ({ file:f }))); e.target.value = ''; };
+['dragenter','dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+document.addEventListener('drop', e => {
+  const items = [...(e.dataTransfer.items || [])].filter(i => i.kind === 'file');
+  // handles must be requested synchronously, inside the drop event
+  const entries = items.map(i => ({ file: i.getAsFile(), hp: i.getAsFileSystemHandle ? i.getAsFileSystemHandle().catch(() => null) : null }));
+  loadFiles(entries);
+});
+
+async function loadFiles(entries) {
+  for (const en of entries) {
+    let name = '?';
+    try {
+      const handle = en.handle || (en.hp ? await en.hp : null);
+      const f = en.file || await handle.getFile(); name = f.name;
+      msg(`Reading ${name}…`); await new Promise(r => setTimeout(r, 10));
+      await loadOne(f, name, handle && handle.kind === 'file' ? handle : null);
+    } catch (err) { msg(`${name}: ${err.message}`); console.error(err); return; }
+  }
+  renderLast();
+}
+
+async function loadOne(f, name, handle) {
+  const ext = name.toLowerCase().split('.').pop();
+  const known = kind => { const i = ST.files.findIndex(x => x.name === name && x.kind === kind); if (i >= 0) { ST.files[i].handle = handle || ST.files[i].handle; saveFiles(); return ST.files[i].fid; } return rememberFile(name, kind, handle); };
+  if (ext === 'gpx') {
+    if (ST.gpx.some(g => g.file === name)) { msg(`${name} is already loaded.`); return; }
+    const txt = await f.text(); addGpx(name, txt, known('gpx'));
+  } else if (ext === 'kmz') {
+    if (ST.wand.some(w => w.file === name)) { msg(`${name} is already loaded.`); return; }
+    const zip = await JSZip.loadAsync(f); const kml = Object.keys(zip.files).find(n => n.toLowerCase().endsWith('.kml'));
+    if (!kml) throw new Error('no KML inside the KMZ');
+    msg(`Unzipping ${name}…`); const txt = await zip.file(kml).async('string');
+    addWandrer(name, txt, known('wandrer'));
+  } else if (ext === 'kml') {
+    const txt = await f.text();
+    if (txt.includes('<name>squadratinhos</name>') || txt.includes('<name>squadrats</name>')) {
+      ST.files.filter(x => x.kind === 'squadrats' && x.name !== name).forEach(x => dropFile(x.fid));
+      known('squadrats'); ST.sqName = name; addSquadrats(txt);
+    } else {
+      if (ST.wand.some(w => w.file === name)) { msg(`${name} is already loaded.`); return; }
+      addWandrer(name, txt, known('wandrer'));
+    }
+  } else throw new Error('unknown format');
+}
+
+function addSquadrats(txt) {
+  const p = parseSquadrats(txt);
+  ST.sq = { sizes: p.sizes, V: { 14: rasterize(p.rings.squadrats||[], 14), 17: rasterize(p.rings.squadratinhos||[], 17) } };
+  ST.base = {}; ST.gpx.forEach(g => g.eff = {});
+  const B = baseOf(ST.z);
+  if (B.yard.size) fitTiles(B.yard, ST.z);
+  renderGpx(); schedule();
+}
+
+function addGpx(name, txt, fid) {
+  const g = parseGPX(txt);
+  if (!g.segs.length && !g.wpts.length) throw new Error('no point in this GPX');
+  let km = 0; for (const s of g.segs) for (let i = 1; i < s.length; i++) km += map.distance(s[i-1], s[i])/1000;
+  const o = { fid, file: name, name: g.name || name, segs: g.segs, wpts: g.wpts, km, on: true, color: GPX_COLS[ST.gpx.length % GPX_COLS.length], tiles: { 14: gpxTiles(g,14), 17: gpxTiles(g,17) }, eff: {} };
+  applyFileSettings(o, 'gpx'); ST.gpx.push(o); renderGpx();
+  map.fitBounds(L.latLngBounds([].concat(...g.segs, g.wpts)), { padding:[30,30] }); schedule();
+}
+
+function addWandrer(name, txt, fid) {
+  const t0 = performance.now(); const w = parseWandrer(txt);
+  w.fid = fid; w.file = name; w.name = name.replace(/\.km[lz]$/i, ''); w.on = true; w.show = {}; for (const c of w.cats.keys()) w.show[c] = true;
+  w.layer = new WandLayer(w).addTo(map); applyFileSettings(w, 'wandrer'); ST.wand.push(w); renderWand();
+  msg(`${w.name}: ${fmt(w.n)} lines read in ${Math.round(performance.now()-t0)} ms.`);
+  saveSettings();
+}
+
+renderColors(); toolInfo();
+window.__SQP = { ST, analyze, findBridges };
+restore();
+}
+</script>
+</body>
+</html>
