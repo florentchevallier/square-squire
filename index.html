@@ -137,7 +137,7 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
 
   <details><summary>How it works</summary>
     <p class="help">A tile is <b>complete</b> when its 4 neighbours (up, down, left, right) are visited. The <b>yard</b> is the largest connected group of complete tiles; the other groups are <b>clusters</b> when they have at least 5 complete squadrats or 12 complete squadratinhos (smaller groups are ignored). The <b>Übersquadrat</b> is the largest square of visited tiles. A <b>bridge</b> is the cheapest set of tiles found to connect a cluster to the yard; its gain is recomputed exactly. Bridges never use impossible tiles and count each uncertain tile as 3. Apart from those marks, only tile geometry counts: no roads, no access.</p>
-    <p class="help"><b>OSM and CyclOSM backgrounds</b> refuse pages opened as a local file. From a terminal, go to the file's folder and run <code>python3 -m http.server 8000</code>, then open <code>http://localhost:8000/</code>. Hosted online (e.g. GitHub Pages), they work directly.</p>
+    <p class="help"><b>OSM and CyclOSM backgrounds</b> refuse pages opened from a downloaded copy of the repository (<code>index.html</code> opened as a file). This does not concern the online version, where they work directly. To use them locally, open a terminal in the repository folder and run <code>python3 -m http.server 8000</code>, then open <code>http://localhost:8000/</code>.</p>
   </details>
   <div class="foot">
     <div class="footlogo"><img src="assets/logo-180.png" alt="The Square Squire logo"></div>
