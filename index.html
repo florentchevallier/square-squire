@@ -16,7 +16,9 @@ html,body{margin:0;height:100%;font:14px/1.45 system-ui,-apple-system,"Segoe UI"
 #side{overflow-y:auto;background:var(--panel);border-right:1px solid var(--line);padding:14px 16px 40px}
 #map{height:100%}
 h1{font-size:18px;margin:0 0 4px}
-h2{font-size:13px;margin:18px 0 6px;color:var(--mute);font-weight:600}
+h2{font-size:13px;margin:18px 0 6px;padding-top:14px;border-top:1px solid var(--line);color:var(--mute);font-weight:600}
+.info{cursor:help;color:var(--mute);font-weight:400;font-size:14px;margin-left:4px;user-select:none}.info:hover,.info.open{color:var(--ink)}
+#tipBox{position:fixed;z-index:2000;max-width:320px;background:#fff;border-radius:8px;box-shadow:0 1px 8px rgba(0,0,0,.3);padding:8px 10px;font:12px/1.5 system-ui,sans-serif;color:var(--ink);pointer-events:none}
 .drop{border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--mute);cursor:pointer}
 .drop.over{border-color:var(--acc);background:#eef6f0}
 .row{display:flex;align-items:center;gap:8px;padding:4px 0;flex-wrap:wrap}
@@ -90,8 +92,7 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
   <input type="file" id="file" multiple accept=".kml,.kmz,.gpx" hidden>
   <div id="msg"></div>
   <div id="last"></div>
-  <div class="row"><label class="grow" id="persistL"><input type="checkbox" id="persist" checked> Remember the last files opened and my settings</label><button class="lnk" id="forget">Forget</button></div>
-  <div class="help">Only file names (and, on Chrome/Edge, a link to reopen them) are kept, never their content.</div>
+  <div class="row"><label class="grow" id="persistL"><input type="checkbox" id="persist" checked> Remember the last files opened and my settings</label><span class="info" tabindex="0" data-tip="Only file names (and, on Chrome/Edge, a link to reopen them) are kept, never their content.">ⓘ</span><button class="lnk" id="forget">Forget</button></div>
 
   <h2>Level</h2>
   <div class="seg" id="lvl"><button data-z="14">Squadrats</button><button data-z="17" class="on">Squadratinhos</button></div>
@@ -112,23 +113,20 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
   <div class="help" id="toolInfo" style="margin-top:4px"></div>
   <div class="row"><button class="btn" id="planClear">Clear planned</button><button class="btn" id="startClear">Clear start</button></div>
   <div class="row"><span class="grow">Export order</span><select id="order"><option value="loop">Shortest loop</option><option value="path">Shortest one-way</option><option value="click">As clicked</option></select></div>
-  <div class="row"><button class="btn" id="planExport">Export planned as GPX</button></div>
-  <div class="help">The GPX lists the planned tiles as waypoints, in visiting order (from the start point if you set one, as the crow flies), ready to import into a route planner such as Komoot. In each tile, the waypoint is placed just inside the edge, where it makes the smallest detour between the previous and the next tile: a tile counts as soon as you enter it. With a Wandrer export loaded, the waypoint is on a way (bike or foot ways, following “Planning a”).</div>
+  <div class="row"><button class="btn" id="planExport">Export planned as GPX</button><span class="info" tabindex="0" data-tip="The GPX lists the planned tiles as waypoints, in visiting order (from the start point if you set one, as the crow flies), ready to import into a route planner such as Komoot. In each tile, the waypoint is placed just inside the edge, where it makes the smallest detour between the previous and the next tile: a tile counts as soon as you enter it. With a Wandrer export loaded, the waypoint is on a way (bike or foot ways, following “I am planning a”).">ⓘ</span></div>
 
-  <h2>Unreachable tiles</h2>
-  <div class="row"><span class="grow">Planning a</span><div class="seg" id="mode"><button data-m="bike">Ride</button><button data-m="foot">Walk / run</button><button data-m="any">Any</button></div></div>
-  <div class="help">From the loaded Wandrer exports, bike and foot ones separately (OSM ways open to bikes or to walkers): a tile with no way at all is <b class="ko">impossible</b>; a tile where a way only cuts a corner (less than the threshold below) or only runs along its edge is <b class="warn">uncertain</b>: the visit depends on a little GPS luck. On a ride, a tile reachable only on foot is shown as <b style="color:#7a7a10">foot only</b>: reachable, but you will have to walk (it counts as uncertain for bridges); on foot, the same goes for <b style="color:#000">bike only</b> tiles. With <i>Any</i>, those are shown for information only. Each Wandrer export is bike or foot according to its name (you can change it in the Wandrer list). Only unvisited tiles within 3 tiles of your visited area, and well inside the area where the exports actually contain ways (about 1.5 km from its edge), are checked. Your manual marks always win.</div>
+  <h2>Unreachable tiles <span class="info" tabindex="0" data-tip="From the loaded Wandrer exports, bike and foot ones separately (OSM ways open to bikes or to walkers): a tile with no way at all is &lt;b class=&quot;ko&quot;&gt;impossible&lt;/b&gt;; a tile where a way only cuts a corner (less than the threshold below) or only runs along its edge is &lt;b class=&quot;warn&quot;&gt;uncertain&lt;/b&gt;: the visit depends on a little GPS luck. On a ride, a tile reachable only on foot is shown as &lt;b style=&quot;color:#7a7a10&quot;&gt;foot only&lt;/b&gt;: reachable, but you will have to walk (it counts as uncertain for bridges); on foot, the same goes for &lt;b style=&quot;color:#000&quot;&gt;bike only&lt;/b&gt; tiles. With &lt;i&gt;Any&lt;/i&gt;, those are shown for information only. Each Wandrer export is bike or foot according to its name (you can change it in the Wandrer list). Only unvisited tiles within 3 tiles of your visited area, and well inside the area where the exports actually contain ways (about 1.5 km from its edge), are checked. Your manual marks always win.">ⓘ</span></h2>
+  <div class="row"><span>I am planning a</span><div class="seg" id="mode"><button data-m="bike">Ride</button><button data-m="foot">Walk / run</button><button data-m="any">Any</button></div></div>
   <div class="row"><span class="grow">Uncertain below</span><input type="number" id="dthr" min="0" step="2" value="12"> m of way in the tile</div>
   <div class="row"><button class="btn" id="detect">Detect from Wandrer</button><button class="btn" id="clearAuto">Clear detection</button></div>
   <div class="help" id="detectInfo"></div>
 
-  <h2>Clusters and bridges</h2>
-  <div class="help">Bridges never go through impossible tiles, and each uncertain tile (including foot-only tiles on a ride, bike-only tiles on foot) counts as 3 tiles in their cost. Tiles that were not judged (too far from your visited area, or outside the Wandrer coverage) count as normal.</div>
+  <h2>Clusters and bridges <span class="info" tabindex="0" data-tip="Bridges never go through impossible tiles, and each uncertain tile (including foot-only tiles on a ride, bike-only tiles on foot) counts as 3 tiles in their cost. Tiles that were not judged (too far from your visited area, or outside the Wandrer coverage) count as normal.">ⓘ</span></h2>
   <div class="row"><span class="grow">Display threshold</span><input type="range" id="thr" min="5" max="100" value="20"><b id="thrv">20</b></div>
   <div class="row"><label class="grow"><input type="checkbox" id="autoBr" checked> Compute bridges automatically</label><button class="btn" id="brBtn">Compute</button></div>
   <div id="bridges" class="help"></div>
 
-  <h2>Wandrer</h2>
+  <h2>Wandrer exports</h2>
   <div id="wands" class="help">None.</div>
   <div class="row"><span class="grow">Visible from zoom</span><input type="range" id="wz" min="6" max="15" value="10"><b id="wzv">10</b></div>
 
@@ -1192,6 +1190,19 @@ function addWandrer(name, txt, fid) {
 }
 
 renderColors(); toolInfo(); showThr();
+/* info tips: on hover, and on click/tap (stays open until a click elsewhere) */
+{ const box = document.createElement('div'); box.id = 'tipBox'; box.hidden = true; document.body.append(box); let pinned = null;
+  const show = el => { box.innerHTML = el.dataset.tip; box.hidden = false; const r = el.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
+    box.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width/2 - w/2)) + 'px';
+    box.style.top = (r.bottom + 6 + h < innerHeight ? r.bottom + 6 : Math.max(8, r.top - 6 - h)) + 'px'; };
+  const hide = () => { box.hidden = true; if (pinned) pinned.classList.remove('open'); pinned = null; };
+  document.querySelectorAll('.info').forEach(el => {
+    el.onmouseenter = () => show(el); el.onmouseleave = () => { if (pinned !== el) { box.hidden = true; if (pinned) show(pinned); } };
+    el.onclick = e => { e.preventDefault(); e.stopPropagation(); if (pinned === el) return hide(); hide(); pinned = el; el.classList.add('open'); show(el); };
+  });
+  document.addEventListener('click', () => { if (pinned) hide(); });
+  $('side').addEventListener('scroll', () => { if (pinned) hide(); });
+}
 $('helpBtn').onclick = () => $('helpDlg').showModal(); $('helpClose').onclick = () => $('helpDlg').close();
 if (new Date().getMonth() === 11) { $('mascot').src = 'assets/santa-192.png'; $('mascot').alt = 'Santa Clus³, the December mascot'; }
 fetch('https://api.github.com/repos/florentchevallier/square-squire/commits/main').then(r => r.ok ? r.json() : null).then(c => {
