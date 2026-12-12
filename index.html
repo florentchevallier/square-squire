@@ -40,12 +40,19 @@ input[type=number]{width:64px;font:inherit;padding:2px 4px}
 .ok{color:#0a8a3a}.ko{color:#c62828}
 #msg{font-size:12px;color:var(--mute);min-height:16px;margin-top:6px}
 details summary{cursor:pointer;color:var(--mute);font-weight:600;font-size:13px;margin-top:18px}
+details.fold summary{margin-top:4px;font-weight:400;font-size:12px}
 .ctab{width:100%;border-collapse:collapse;font-size:13px}.ctab td{padding:2px 0}
 .lbl{background:rgba(255,255,255,.85);border:1px solid #888;border-radius:4px;padding:0 4px;font:600 11px system-ui;white-space:nowrap;color:#222}
 .lbl.br{border-color:#d500f9;color:#8e00a8}
 .help{font-size:12px;color:var(--mute)}
 label.cat{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;margin:2px 12px 2px 0}
-.head{display:flex;gap:12px;align-items:center}.head img{width:84px;height:84px;flex:none;object-fit:contain}
+.head{display:flex;gap:12px;align-items:center;position:relative;padding-right:28px}
+#helpBtn{position:absolute;top:0;right:0;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--mute);font:600 14px system-ui;cursor:pointer;padding:0}
+#helpBtn:hover{color:var(--ink);border-color:var(--mute)}
+#helpDlg{max-width:560px;border:0;border-radius:12px;box-shadow:0 4px 24px rgba(0,0,0,.3);padding:18px 22px;font:14px/1.5 system-ui,sans-serif;color:var(--ink)}
+#helpDlg::backdrop{background:rgba(0,0,0,.35)}
+#helpDlg h3{margin:14px 0 4px;font-size:15px}#helpDlg ol,#helpDlg ul{margin:4px 0;padding-left:20px}
+#helpDlg .close{position:sticky;top:0;float:right;border:0;background:none;font-size:20px;cursor:pointer;color:var(--mute)}.head img{width:84px;height:84px;flex:none;object-fit:contain}
 .foot{margin-top:28px;padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--mute);text-align:center;line-height:1.7}
 .foot a{color:var(--mute)}
 .foot .footlogo{margin-bottom:6px}.foot .footlogo img{width:84px;height:84px;object-fit:contain;display:block;margin:0 auto}
@@ -57,6 +64,7 @@ label.cat{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;marg
 .legend .lh{font-weight:600;cursor:pointer;user-select:none;display:flex;justify-content:space-between;gap:12px}
 .legend label{display:flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
 .legend .sec{color:#888;margin-top:4px;font-size:11px}
+.mapstats{max-width:320px;white-space:normal}.mapstats .sec{margin-top:6px}.mapstats .stats{gap:0 12px}
 .sw{display:inline-block;width:14px;height:14px;border:2px solid;flex:none}
 .sw.line{height:0;border-width:3px 0 0;width:16px}
 .warn{color:#b26a00}
@@ -68,6 +76,7 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
 <div id="app">
 <aside id="side">
   <div class="head">
+    <button id="helpBtn" title="Help: what The Square Squire does">?</button>
     <img id="mascot" src="assets/mascot-192.png" alt="The Square Squire mascot">
     <div>
       <h1>The Square Squire</h1>
@@ -81,18 +90,19 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
   <input type="file" id="file" multiple accept=".kml,.kmz,.gpx" hidden>
   <div id="msg"></div>
   <div id="last"></div>
-  <div class="row"><label class="grow"><input type="checkbox" id="persist" checked> Remember the last files opened and my settings</label><button class="lnk" id="forget">Forget</button></div>
+  <div class="row"><label class="grow" id="persistL"><input type="checkbox" id="persist" checked> Remember the last files opened and my settings</label><button class="lnk" id="forget">Forget</button></div>
   <div class="help">Only file names (and, on Chrome/Edge, a link to reopen them) are kept, never their content.</div>
 
   <h2>Level</h2>
   <div class="seg" id="lvl"><button data-z="14">Squadrats</button><button data-z="17" class="on">Squadratinhos</button></div>
 
-  <h2>Current state</h2>
+  <div id="statsBox">
+  <div class="sec">Current state</div>
   <div class="stats" id="base"><span>Load a Squadrats export.</span></div>
-
-  <h2>With selection (checked GPX + planned tiles)</h2>
+  <div class="sec">With selection (checked GPX + planned tiles)</div>
   <div class="stats" id="after"><span>—</span></div>
   <div id="linked"></div>
+  </div>
 
   <h2>GPX routes</h2>
   <div id="gpxs" class="help">None.</div>
@@ -138,6 +148,27 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
     <div><a href="https://github.com/florentchevallier/square-squire" target="_blank" rel="noopener">github.com/florentchevallier/square-squire</a></div>
   </div>
 </aside>
+<dialog id="helpDlg">
+  <button class="close" id="helpClose" title="Close">×</button>
+  <h2 style="margin-top:0;font-size:18px;color:var(--ink)">What The Square Squire does</h2>
+  <h3>1. See your tiles</h3>
+  <p>Drop your Squadrats export (.kml): your visited tiles, your yard, your clusters and your Übersquadrat are drawn on the map, for squadrats or squadratinhos. The sizes are checked against the ones in the export.</p>
+  <h3>2. Find the easiest gains</h3>
+  <ul>
+    <li><b>Bridges</b>: the cheapest sets of tiles that connect a cluster to your yard, with the exact gain.</li>
+    <li><b>GPX routes</b>: drop a route to see what it would add (new tiles, yard gained, clusters connected).</li>
+    <li><b>Wandrer exports</b> (.kmz, optional): tiles with no way are marked impossible, tiles with very little way uncertain, and some reachable only on foot or only by bike. Bridges avoid them.</li>
+  </ul>
+  <h3>3. Help to prepare a ride <small>(beta)</small></h3>
+  <ol>
+    <li>Pick tiles with the <b>Planned</b> click tool (double-clicking a bridge adds all its tiles), and set a start point if you want.</li>
+    <li>Choose the order: <b>Shortest loop</b> (back to the start), <b>Shortest one-way</b>, or <b>As clicked</b>.</li>
+    <li><b>Export planned as GPX</b>: one waypoint per tile, placed just inside the tile where the detour is the smallest (on a way when a Wandrer export is loaded).</li>
+    <li>Import this GPX into a real route planner (Komoot, Strava, RideWithGPS…) and adapt the route to your needs.</li>
+  </ol>
+  <p><b>The GPX is only a frame</b>: distances are as the crow flies and roads are not routed. It is a checklist so you don't forget a tile, not a ready-made route.</p>
+  <p class="help">Everything is computed in your browser; no file is uploaded anywhere.</p>
+</dialog>
 <div id="map"></div>
 </div>
 
@@ -153,9 +184,9 @@ const DEF = {
   visited:['#6f9fc0',0.30], yard:['#1f7a3a',0.35], newyard:['#1b5e20',0.9], newtiles:['#ffd400',0.75],
   second:['#e07b00',0.20], linked:['#ff1744',0.45], uber:['#7b2cbf',1], bridge:['#d500f9',0.55], planned:['#00bcd4',0.65],
   imp:['#d50000',0.55], diff:['#ff9100',0.55], footonly:['#9e9d24',0.6], bikeonly:['#000000',0.55],
-  wUntraveled:['#ff0000',0.9], wUntraveledUnpaved:['#ffaa00',0.9], wTraveled:['#00e1ff',0.9], wachievementBoundary:['#666666',0.8], wother:['#888888',0.8]
+  wUntraveled:['#ff0000',0.9], wUntraveledUnpaved:['#ffaa00',0.9], wTraveled:['#00e1ff',0.9], wTraveledFoot:['#9c27b0',0.9], wachievementBoundary:['#666666',0.8], wother:['#888888',0.8]
 };
-const LABELS = {visited:'Visited tiles',yard:'Current yard',newyard:'Yard gained',newtiles:'New tiles (GPX/planned)',second:'Clusters',linked:'Clusters connected',uber:'Übersquadrat',bridge:'Bridges',planned:'Planned tiles',imp:'Impossible tiles',diff:'Uncertain tiles',footonly:'Foot only',bikeonly:'Bike only',wUntraveled:'Wandrer: untraveled',wUntraveledUnpaved:'Wandrer: untraveled, unpaved',wTraveled:'Wandrer: traveled',wachievementBoundary:'Wandrer: boundaries',wother:'Wandrer: other'};
+const LABELS = {visited:'Visited tiles',yard:'Current yard',newyard:'Yard gained',newtiles:'New tiles (GPX/planned)',second:'Clusters',linked:'Clusters connected',uber:'Übersquadrat',bridge:'Bridges',planned:'Planned tiles',imp:'Impossible tiles',diff:'Uncertain tiles',footonly:'Foot only',bikeonly:'Bike only',wUntraveled:'Wandrer: untraveled',wUntraveledUnpaved:'Wandrer: untraveled, unpaved',wTraveled:'Wandrer: traveled',wTraveledFoot:'Wandrer: traveled on foot',wachievementBoundary:'Wandrer: boundaries',wother:'Wandrer: other'};
 let COL = JSON.parse(JSON.stringify(DEF));
 try { const s = JSON.parse(localStorage.getItem('sqp-colors')||'null'); if (s) for (const k in s) if (COL[k]) COL[k] = s[k]; } catch(e) {}
 // first defaults for foot/bike only were too close to the bridges: move saved old defaults to the new ones
@@ -493,7 +524,7 @@ const WandLayer = L.GridLayer.extend({
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const cat of ['achievementBoundary','other','Traveled','UntraveledUnpaved','Untraveled']) {
       const arr = by.get(cat); if (!arr || !this.w.show[cat]) continue;
-      const [col, op] = COL['w'+cat]; ctx.strokeStyle = col; ctx.globalAlpha = op; ctx.beginPath();
+      const [col, op] = COL[cat === 'Traveled' && this.w.mode === 'foot' ? 'wTraveledFoot' : 'w'+cat]; ctx.strokeStyle = col; ctx.globalAlpha = op; ctx.beginPath();
       ctx.lineWidth = cat === 'achievementBoundary' ? 2 : (c.z >= 15 ? 3 : c.z >= 13 ? 2 : 1.2);
       for (const f of arr) {
         // skip points closer than a pixel to the last drawn one (the last point of a line is always drawn)
@@ -525,6 +556,17 @@ const Legend = L.Control.extend({
   onAdd() { const d = L.DomUtil.create('div', 'legend'); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); this.d = d; return d; }
 });
 const legend = new Legend().addTo(map);
+/* current state / with selection, in a foldable box like the legend */
+const StatsBox = L.Control.extend({
+  options: { position:'bottomleft' },
+  onAdd() { const d = L.DomUtil.create('div', 'legend mapstats'); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+    const h = L.DomUtil.create('div', 'lh', d); const box = $('statsBox'); d.append(box);
+    let open = true; try { open = localStorage.getItem('sqp-stats') !== '0'; } catch(e) {}
+    const show = () => { h.innerHTML = `<span>Stats</span><span>${open ? '▾' : '▸'}</span>`; box.hidden = !open; };
+    h.onclick = () => { open = !open; try { localStorage.setItem('sqp-stats', open ? '1' : '0'); } catch(e) {} show(); };
+    show(); return d; }
+});
+new StatsBox().addTo(map);
 let legOpen = true; try { legOpen = localStorage.getItem('sqp-legend') !== '0'; } catch(e) {}
 const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`; };
 function renderLegend() {
@@ -552,9 +594,14 @@ function renderLegend() {
   if (ST.gpx.length) row('GPX tracks', ST.gpx[0].color, 1, 'line', gpxLayer);
   const cats = new Set(); ST.wand.forEach(w => w.cats.forEach((_, c) => cats.add(c)));
   if (cats.size) sec('Wandrer');
-  for (const c of ['Untraveled','UntraveledUnpaved','Traveled','achievementBoundary','other']) if (cats.has(c))
-    row(LABELS['w'+c].replace('Wandrer: ',''), COL['w'+c][0], 1, 'line', null, ST.wand.some(w => w.show[c]),
-      e => { ST.wand.forEach(w => { if (c in w.show) { w.show[c] = e.target.checked; w.layer.redraw(); } }); renderWand(); saveSettings(); });
+  const wrow = (c, key, files) => { if (!files.length) return;
+    row(LABELS[key].replace('Wandrer: ',''), COL[key][0], 1, 'line', null, files.some(w => w.show[c]),
+      e => { files.forEach(w => { w.show[c] = e.target.checked; w.layer.redraw(); }); renderWand(); saveSettings(); }); };
+  for (const c of ['Untraveled','UntraveledUnpaved','Traveled','achievementBoundary','other']) if (cats.has(c)) {
+    const files = ST.wand.filter(w => c in w.show);
+    if (c !== 'Traveled') wrow(c, 'w'+c, files);
+    else { wrow(c, 'wTraveled', files.filter(w => w.mode !== 'foot')); wrow(c, 'wTraveledFoot', files.filter(w => w.mode === 'foot')); }
+  }
 }
 
 /* ---------- computing and drawing ---------- */
@@ -628,6 +675,7 @@ function fitTiles(tiles, z, maxZoom) {
   map.fitBounds([[y2lat(Math.max(...ys)+1,z), x2lon(Math.min(...xs),z)], [y2lat(Math.min(...ys),z), x2lon(Math.max(...xs)+1,z)]], { maxZoom: maxZoom||18, padding:[60,60] });
 }
 
+let brOpen = false; // the bridge list is folded by default: the map shows them already
 function runBridges() {
   const z = ST.z, A = ST.after; if (!A) return;
   const t0 = performance.now(); brLabels.clearLayers();
@@ -639,13 +687,16 @@ function runBridges() {
   if (!br.length) { box.textContent = 'No bridge under 20 tiles.'; return; }
   for (const b of br) b.inc = br.find(o => o !== b && o.tiles.size < b.tiles.size && [...o.tiles].every(k => b.tiles.has(k)));
   const labeled = new Set();
-  const head = document.createElement('div'); head.className = 'help'; head.textContent = `${br.length} bridge(s), computed in ${Math.round(performance.now()-t0)} ms. Click: zoom · double-click: add to planned.`; box.append(head);
+  const fold = document.createElement('details'); fold.className = 'fold'; fold.open = brOpen; fold.ontoggle = () => { brOpen = fold.open; };
+  const head = document.createElement('summary'); head.textContent = `${br.length} bridge(s), computed in ${Math.round(performance.now()-t0)} ms`;
+  const tip = document.createElement('div'); tip.className = 'help'; tip.textContent = 'Click: zoom · double-click: add to planned.';
+  fold.append(head, tip); box.append(fold);
   for (const b of br.slice(0, 15)) {
     const d = document.createElement('div'); d.className = 'item'; d.style.cursor = 'pointer';
     const t = document.createElement('div'); t.textContent = `Cluster of ${fmt(b.size)}: ${b.tiles.size} tile${b.tiles.size>1?'s':''} → +${fmt(b.gain)}`;
     const s = document.createElement('small');
     s.textContent = `${Math.round(b.gain/b.tiles.size)} per tile` + (b.diff ? ` · ${b.diff} uncertain tile${b.diff>1?'s':''}` : '') + (b.inc ? ` · includes the bridge to the cluster of ${fmt(b.inc.size)}` : '');
-    d.append(t, s); box.append(d);
+    d.append(t, s); fold.append(d);
     d.onclick = () => fitTiles(b.tiles, z, 16);
     d.ondblclick = () => { b.tiles.forEach(k => { if (!ST.planned[z].has(k)) { ST.planned[z].add(k); ST.order[z].push(k); } }); toolInfo(); schedule(); };
     const k0 = [...b.tiles].find(k => !labeled.has(k));
@@ -714,7 +765,7 @@ function renderWand() {
     del.onclick = () => { map.removeLayer(w.layer); ST.wand = ST.wand.filter(x => x !== w); dropFile(w.fid); renderWand(); saveSettings(); };
     const md = document.createElement('select'); md.title = 'Activity of this export';
     for (const [v,t] of [['bike','Bike'],['foot','Foot'],['unknown','Both?']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; md.append(o); }
-    md.value = w.mode; md.onchange = () => { w.mode = md.value; saveSettings(); $('detectInfo').textContent = 'Activity changed: run the detection again.'; };
+    md.value = w.mode; md.onchange = () => { w.mode = md.value; w.layer.redraw(); renderLegend(); saveSettings(); $('detectInfo').textContent = 'Activity changed: run the detection again.'; };
     r.append(cb, nm, md, del);
     const cats = document.createElement('small');
     for (const [cat, arr] of w.cats) {
@@ -981,6 +1032,7 @@ function applyFileSettings(o, kind) {
 }
 
 const KIND = { squadrats:'Squadrats export', gpx:'GPX', wandrer:'Wandrer' };
+$('persistL').onmouseenter = () => { $('persistL').title = ST.files.length ? 'Remembered files:\n' + ST.files.map(f => `${KIND[f.kind]}: ${f.name}`).join('\n') : 'No file remembered yet.'; };
 function renderLast() {
   const box = $('last'); box.textContent = '';
   const loaded = f => f.kind === 'gpx' ? ST.gpx.some(g => g.file === f.name) : f.kind === 'wandrer' ? ST.wand.some(w => w.file === f.name) : ST.sqName === f.name;
@@ -1125,7 +1177,7 @@ function addGpx(name, txt, fid) {
 
 function addWandrer(name, txt, fid) {
   const t0 = performance.now(); const w = parseWandrer(txt);
-  w.fid = fid; w.file = name; w.name = name.replace(/\.km[lz]$/i, ''); w.on = true; w.show = {}; for (const c of w.cats.keys()) w.show[c] = true;
+  w.fid = fid; w.file = name; w.name = name.replace(/\.km[lz]$/i, ''); w.on = true; w.show = {}; for (const c of w.cats.keys()) w.show[c] = c === 'Traveled'; // the other categories are heavy: hidden by default, still used for detection
   w.mode = guessMode(name);
   w.layer = new WandLayer(w).addTo(map); applyFileSettings(w, 'wandrer'); ST.wand.push(w); renderWand();
   msg(`${w.name}: ${fmt(w.n)} lines read in ${Math.round(performance.now()-t0)} ms.`);
@@ -1133,6 +1185,7 @@ function addWandrer(name, txt, fid) {
 }
 
 renderColors(); toolInfo(); showThr();
+$('helpBtn').onclick = () => $('helpDlg').showModal(); $('helpClose').onclick = () => $('helpDlg').close();
 if (new Date().getMonth() === 11) { $('mascot').src = 'assets/santa-192.png'; $('mascot').alt = 'Santa Clus³, the December mascot'; }
 fetch('https://api.github.com/repos/florentchevallier/square-squire/commits/main').then(r => r.ok ? r.json() : null).then(c => {
   if (!c || !c.sha) return; const a = $('buildLink'); a.textContent = c.sha.slice(0, 7); a.href = c.html_url; $('build').hidden = false;
