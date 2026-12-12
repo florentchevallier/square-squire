@@ -157,8 +157,15 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
   <ul>
     <li><b>Bridges</b>: the cheapest sets of tiles that connect a cluster to your yard, with the exact gain.</li>
     <li><b>GPX routes</b>: drop a route to see what it would add (new tiles, yard gained, clusters connected).</li>
-    <li><b>Wandrer exports</b> (.kmz, optional): tiles with no way are marked impossible, tiles with very little way uncertain, and some reachable only on foot or only by bike. Bridges avoid them.</li>
   </ul>
+  <h3>Unreachable tiles <small>(Wandrer exports, optional)</small></h3>
+  <p>Wandrer exports (.kmz) list the publicly accessible OSM ways around you. Load them and click <b>Detect from Wandrer</b>: each tile near your visited area is checked.</p>
+  <ul>
+    <li><b>Impossible</b>: no way at all in the tile (military area, private land, lake…).</li>
+    <li><b>Uncertain</b>: a way only cuts a corner or runs along the edge; the visit depends on a little GPS luck.</li>
+  </ul>
+  <p><b>Why a bike export and a foot export?</b> Wandrer lists the ways open to bikes and the ways open to walkers separately. With both, the tool also finds tiles reachable <b>on foot only</b> (a footpath, stairs) or <b>by bike only</b>. Each export is tagged bike or foot from its file name; you can change it in the Wandrer list.</p>
+  <p>Bridges avoid impossible tiles, and count uncertain tiles (and foot-only tiles on a ride) as 3 tiles.</p>
   <h3>3. Help to prepare a ride <small>(beta)</small></h3>
   <ol>
     <li>Pick tiles with the <b>Planned</b> click tool (double-clicking a bridge adds all its tiles), and set a start point if you want.</li>
