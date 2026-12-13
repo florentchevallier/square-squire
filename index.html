@@ -71,12 +71,33 @@ label.cat{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;marg
 .sw.line{height:0;border-width:3px 0 0;width:16px}
 .warn{color:#b26a00}
 code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
-@media(max-width:800px){#app{grid-template-columns:1fr;grid-template-rows:55vh 1fr}#side{order:2}}
+#sheetBar{display:none}
+.lvlbox .seg{background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.25);border:0}
+.mapstats .lh .sum{font-weight:400;color:var(--mute)}
+@media(max-width:800px){
+  #app{display:block;height:100dvh}
+  #map{position:fixed;inset:0}
+  #side{position:fixed;left:0;right:0;bottom:0;height:62dvh;z-index:1100;border:0;border-radius:14px 14px 0 0;box-shadow:0 -2px 12px rgba(0,0,0,.25);
+        padding:0 16px 40px;transform:translateY(calc(100% - 52px));transition:transform .25s;overflow-y:hidden}
+  #side.open{transform:none;overflow-y:auto}
+  #sheetBar{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:2;width:calc(100% + 32px);margin:0 -16px 8px;height:52px;padding:0 16px;
+            border:0;border-bottom:1px solid var(--line);background:var(--panel);font:600 15px system-ui,sans-serif;color:var(--ink);cursor:pointer}
+  #sheetBar img{width:28px;height:28px}#sheetBar span:nth-child(3){flex:1;text-align:left}
+  #sheetBar .grab{position:absolute;top:5px;left:50%;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--line)}
+  .leaflet-bottom{bottom:52px}
+  .head img{width:56px;height:56px}
+  .legend{max-height:45dvh}.mapstats{max-width:calc(100vw - 150px)}
+  .seg button{padding:10px 12px}button.btn{padding:10px 12px}button.lnk{padding:8px}
+  input[type=checkbox]{width:20px;height:20px}
+  .legend label{min-height:30px}.legend .lh{padding:4px 0}
+  .lvlbox .seg button{padding:8px 10px}
+}
 </style>
 </head>
 <body>
 <div id="app">
 <aside id="side">
+  <button id="sheetBar" aria-expanded="false"><span class="grab"></span><img src="assets/logo-32.png" alt=""><span>Files &amp; settings</span><span id="sheetArrow">▴</span></button>
   <div class="head">
     <button id="helpBtn" title="Help: what The Square Squire does">?</button>
     <img id="mascot" src="assets/mascot-192.png" alt="The Square Squire mascot">
@@ -94,7 +115,6 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
   <div id="last"></div>
   <div class="row"><label class="grow" id="persistL"><input type="checkbox" id="persist" checked> Remember my files and settings</label><span class="info" tabindex="0" data-tip="Only file names (and, on Chrome/Edge, a link to reopen them) are kept, never their content.">ⓘ</span><button class="lnk" id="forget">Forget</button></div>
 
-  <h2>Level</h2>
   <div class="seg" id="lvl"><button data-z="14">Squadrats</button><button data-z="17" class="on">Squadratinhos</button></div>
 
   <div id="statsBox">
@@ -560,19 +580,24 @@ const Legend = L.Control.extend({
   options: { position:'bottomright' },
   onAdd() { const d = L.DomUtil.create('div', 'legend'); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); this.d = d; return d; }
 });
+const MOBILE = matchMedia('(max-width:800px)').matches; // phones: map full screen, panel in a bottom sheet, boxes folded
+const LevelBox = L.Control.extend({ options:{ position:'topleft' },
+  onAdd() { const d = L.DomUtil.create('div', 'lvlbox'); L.DomEvent.disableClickPropagation(d); d.append($('lvl')); return d; } });
+new LevelBox().addTo(map);
 const legend = new Legend().addTo(map);
 /* current state / with selection, in a foldable box like the legend */
 const StatsBox = L.Control.extend({
   options: { position:'bottomleft' },
   onAdd() { const d = L.DomUtil.create('div', 'legend mapstats'); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
     const h = L.DomUtil.create('div', 'lh', d); const box = $('statsBox'); d.append(box);
-    let open = true; try { open = localStorage.getItem('sqp-stats') !== '0'; } catch(e) {}
-    const show = () => { h.innerHTML = `<span>Stats</span><span>${open ? '▾' : '▸'}</span>`; box.hidden = !open; };
+    let open = !MOBILE; try { const v = localStorage.getItem('sqp-stats'); if (v) open = v === '1'; } catch(e) {}
+    const show = () => { h.innerHTML = `<span>Stats${!open && statsLine ? ` <span class="sum">· ${statsLine}</span>` : ''}</span><span>${open ? '▾' : '▸'}</span>`; box.hidden = !open; };
     h.onclick = () => { open = !open; try { localStorage.setItem('sqp-stats', open ? '1' : '0'); } catch(e) {} show(); };
-    show(); return d; }
+    this.show = show; show(); return d; }
 });
-new StatsBox().addTo(map);
-let legOpen = true; try { legOpen = localStorage.getItem('sqp-legend') !== '0'; } catch(e) {}
+let statsLine = ''; // one-line summary shown when the stats box is folded
+const statsBox = new StatsBox().addTo(map);
+let legOpen = !MOBILE; try { const v = localStorage.getItem('sqp-legend'); if (v) legOpen = v === '1'; } catch(e) {}
 const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`; };
 function renderLegend() {
   const d = legend.d; if (!d) return; d.textContent = '';
@@ -680,6 +705,13 @@ function fitTiles(tiles, z, maxZoom) {
   map.fitBounds([[y2lat(Math.max(...ys)+1,z), x2lon(Math.min(...xs),z)], [y2lat(Math.min(...ys),z), x2lon(Math.max(...xs)+1,z)]], { maxZoom: maxZoom||18, padding:[60,60] });
 }
 
+/* long press (touch screens): fn after 550 ms without moving; the click that follows is swallowed */
+function longPress(el, fn) { let t = null, x0 = 0, y0 = 0, fired = false;
+  el.addEventListener('pointerdown', e => { fired = false; x0 = e.clientX; y0 = e.clientY; t = setTimeout(() => { fired = true; fn(); if (navigator.vibrate) navigator.vibrate(30); }, 550); });
+  el.addEventListener('pointermove', e => { if (t && Math.hypot(e.clientX-x0, e.clientY-y0) > 10) { clearTimeout(t); t = null; } });
+  ['pointerup','pointercancel','pointerleave'].forEach(ev => el.addEventListener(ev, () => { clearTimeout(t); t = null; }));
+  el.addEventListener('click', e => { if (fired) { e.stopImmediatePropagation(); e.preventDefault(); fired = false; } }, true);
+  el.addEventListener('contextmenu', e => e.preventDefault()); }
 let brOpen = false; // the bridge list is folded by default: the map shows them already
 function runBridges() {
   const z = ST.z, A = ST.after; if (!A) return;
@@ -694,7 +726,7 @@ function runBridges() {
   const labeled = new Set();
   const fold = document.createElement('details'); fold.className = 'fold'; fold.open = brOpen; fold.ontoggle = () => { brOpen = fold.open; };
   const head = document.createElement('summary'); head.textContent = `${br.length} bridge(s), computed in ${Math.round(performance.now()-t0)} ms`;
-  const tip = document.createElement('div'); tip.className = 'help'; tip.textContent = 'Click: zoom · double-click: add to planned.';
+  const tip = document.createElement('div'); tip.className = 'help'; tip.textContent = 'Click: zoom · double-click or long press: add to planned.';
   fold.append(head, tip); box.append(fold);
   for (const b of br.slice(0, 15)) {
     const d = document.createElement('div'); d.className = 'item'; d.style.cursor = 'pointer';
@@ -703,7 +735,8 @@ function runBridges() {
     s.textContent = `${Math.round(b.gain/b.tiles.size)} per tile` + (b.diff ? ` · ${b.diff} uncertain tile${b.diff>1?'s':''}` : '') + (b.inc ? ` · includes the bridge to the cluster of ${fmt(b.inc.size)}` : '');
     d.append(t, s); fold.append(d);
     d.onclick = () => fitTiles(b.tiles, z, 16);
-    d.ondblclick = () => { b.tiles.forEach(k => { if (!ST.planned[z].has(k)) { ST.planned[z].add(k); ST.order[z].push(k); } }); toolInfo(); schedule(); };
+    const addAll = () => { b.tiles.forEach(k => { if (!ST.planned[z].has(k)) { ST.planned[z].add(k); ST.order[z].push(k); } }); toolInfo(); schedule(); };
+    d.ondblclick = addAll; longPress(d, addAll);
     const k0 = [...b.tiles].find(k => !labeled.has(k));
     if (k0 !== undefined) { b.tiles.forEach(k => labeled.add(k)); addLabel(kx(k0)+0.5, ky(k0)+0.5, z, `bridge → ${fmt(b.size)}: +${fmt(b.gain)}`, 'br', brLabels); }
   }
@@ -715,6 +748,8 @@ function renderStats(B, A, newT, newYard, linked) {
   $('base').innerHTML = `<span>Visited tiles</span><b>${fmt(B.V.size)}${chk(B.V.size, sz[kn[0]])}</b>
     <span>${z===17?'Yardinho':'Yard'}</span><b>${fmt(B.yard.size)}${chk(B.yard.size, sz[kn[1]])}</b>
     <span>${z===17?'Übersquadratinho':'Übersquadrat'}</span><b>${B.uber.size} × ${B.uber.size}${chk(B.uber.size, sz[kn[2]])}</b>`;
+  statsLine = `${z===17?'Yardinho':'Yard'} ${fmt(B.yard.size)}${A !== B && A.yard.size > B.yard.size ? ` → ${fmt(A.yard.size)}` : ''} · Über ${B.uber.size}×${B.uber.size}`;
+  statsBox.show();
   const box = $('linked'); box.textContent = '';
   if (A === B) { const sel = ST.gpx.some(g => g.on) || ST.planned[z].size; $('after').innerHTML = `<span>${sel ? 'No new tile at this level.' : 'Nothing selected.'}</span>`; return; }
   const d = (a,b) => a > b ? ` <span class="up">+${fmt(a-b)}</span>` : '';
@@ -1190,6 +1225,8 @@ function addWandrer(name, txt, fid) {
 }
 
 renderColors(); toolInfo(); showThr();
+renderLegend();
+$('sheetBar').onclick = () => { const o = $('side').classList.toggle('open'); $('sheetBar').setAttribute('aria-expanded', o); $('sheetArrow').textContent = o ? '▾' : '▴'; };
 /* info tips: on hover, and on click/tap (stays open until a click elsewhere) */
 { const box = document.createElement('div'); box.id = 'tipBox'; box.hidden = true; document.body.append(box); let pinned = null;
   const show = el => { box.innerHTML = el.dataset.tip; box.hidden = false; const r = el.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
