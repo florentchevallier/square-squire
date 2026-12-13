@@ -1,0 +1,14 @@
+{
+  "name": "The Square Squire",
+  "short_name": "Square Squire",
+  "description": "A ride planner for Squadrats: tiles, yard, clusters, bridges and unreachable tiles.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f5f2",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "assets/logo-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/logo-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
