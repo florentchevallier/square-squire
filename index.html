@@ -89,7 +89,7 @@ code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
 
   <h2>Files</h2>
   <div class="drop" id="drop">Drop here: Squadrats export (.kml), routes (.gpx), Wandrer exports (.kmz)<br><u>or click to choose</u></div>
-  <input type="file" id="file" multiple accept=".kml,.kmz,.gpx" hidden>
+  <input type="file" id="file" multiple hidden><!-- no accept filter: Android greys out .kml/.kmz/.gpx, it knows no type for them -->
   <div id="msg"></div>
   <div id="last"></div>
   <div class="row"><label class="grow" id="persistL"><input type="checkbox" id="persist" checked> Remember my files and settings</label><span class="info" tabindex="0" data-tip="Only file names (and, on Chrome/Edge, a link to reopen them) are kept, never their content.">ⓘ</span><button class="lnk" id="forget">Forget</button></div>
