@@ -1111,7 +1111,7 @@ const drop = $('drop');
 drop.onclick = async () => {
   if (!canHandle) return $('file').click();
   try {
-    const hs = await window.showOpenFilePicker({ multiple:true, types:[{ description:'Squadrats, GPX, Wandrer', accept:{ 'application/octet-stream':['.kml','.kmz','.gpx'] } }] });
+    const hs = await window.showOpenFilePicker({ multiple:true }); // no type filter: Android files KML/KMZ/GPX under their own types and greys them out
     loadFiles(hs.map(h => ({ handle:h })));
   } catch (e) { if (e.name !== 'AbortError') $('file').click(); }
 };
