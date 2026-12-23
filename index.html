@@ -1003,14 +1003,18 @@ function detect() {
     const l = P.len.get(u) || 0;
     return (l === 0 && !P.near.has(u)) ? 'n' : l < lim ? 's' : 'o';
   };
-  for (const u of cand) {
-    const p = judge(prof.b, u) + judge(prof.f, u);
-    if (p === 'uu') { nout++; continue; }
+  /* keep earlier results where these exports say nothing (another area, or the other mode): letter by letter */
+  const prev = ST.auto[z], kept = { n: 0 };
+  for (const u of new Set([...cand, ...prev.keys()])) {
+    let p = judge(prof.b, u) + judge(prof.f, u);
+    if (p === 'uu' && cand.has(u)) nout++;
+    const old = prev.get(u);
+    if (old) { const q = (p[0] === 'u' ? old[0] : p[0]) + (p[1] === 'u' ? old[1] : p[1]); if (q !== p) kept.n++; p = q; }
     if (/[ns]/.test(p)) res.set(u, p);
   }
   ST.auto[z] = res;
   const modes = [bikeF.length ? `bike (${bikeF.map(w => w.name).length} file${bikeF.length>1?'s':''})` : null, footF.length ? `foot (${footF.length} file${footF.length>1?'s':''})` : null].filter(Boolean).join(' and ');
-  ST.detectNote = `${fmt(cand.size)} tiles checked with ${modes}; ${fmt(nout)} outside or on the edge of the Wandrer coverage were not judged. (${Math.round(performance.now()-t0)} ms)`;
+  ST.detectNote = `${fmt(cand.size)} tiles checked with ${modes}; ${fmt(nout)} outside or on the edge of the Wandrer coverage were not judged${kept.n ? `; earlier results kept for ${fmt(kept.n)} tiles outside these exports` : ''}. (${Math.round(performance.now()-t0)} ms)`;
   schedule();
 }
 function detectSummary(sets) {
