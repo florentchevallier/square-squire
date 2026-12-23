@@ -73,7 +73,11 @@ label.cat{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;marg
 .sw.line{height:0;border-width:3px 0 0;width:16px}
 .warn{color:#b26a00}
 code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
+html,body{overscroll-behavior:none} /* no pull-to-refresh: a swipe down closes the sheet instead */
+#side{overscroll-behavior:contain}
 #sheetBar{display:none}
+.oldcopy{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:3000;background:#fff;border-radius:8px;box-shadow:0 1px 8px rgba(0,0,0,.3);padding:8px 12px;font:13px system-ui,sans-serif;color:#b00020;max-width:90vw}
+.locate{position:relative}.loctip{position:absolute;right:calc(100% + 8px);top:0;width:220px;background:#fff;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.3);padding:8px 10px;font:12px/1.4 system-ui,sans-serif;color:#1d1d1b}
 .locate a{display:flex!important;align-items:center;justify-content:center;color:#444}.locate.on a{color:#1a73e8}.locate.follow a{background:#1a73e8;color:#fff}
 .lvlbox .seg{background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.25);border:0}
 .mapstats .lh .sum{font-weight:400;color:var(--mute)}
@@ -577,6 +581,8 @@ new MapLogo().addTo(map);
 L.control.layers(bases, null, { collapsed:true, position:'topright' }).addTo(map);
 L.control.zoom({ position:'topright' }).addTo(map);
 /* locate: 1st tap shows where you are, 2nd follows you, 3rd stops. The position stays in the browser. */
+function locTip(el, text) { let t = el.querySelector('.loctip'); if (!t) { t = document.createElement('div'); t.className = 'loctip'; el.append(t); }
+  t.textContent = text; clearTimeout(t._h); t._h = setTimeout(() => t.remove(), 7000); }
 const LocateCtl = L.Control.extend({ options:{ position:'topright' },
   onAdd() { const bar = L.DomUtil.create('div', 'leaflet-bar locate'); const a = L.DomUtil.create('a', '', bar);
     a.href = '#'; a.role = 'button'; a.title = 'Show my position (tap again to follow, again to stop)';
@@ -591,7 +597,7 @@ const LocateCtl = L.Control.extend({ options:{ position:'topright' },
         map.setView(e.latlng, Math.max(map.getZoom(), 15)); }
       else { dot.setLatLng(e.latlng); ring.setLatLng(e.latlng).setRadius(e.accuracy); if (mode === 2) map.panTo(e.latlng); }
     });
-    map.on('locationerror', e => { msg(`Position not available: ${e.message}`); stop(); });
+    map.on('locationerror', e => { locTip(bar, e.code === 1 ? 'Location is blocked: allow it in the site settings of your browser (Location).' : `Position not available: ${e.message}`); stop(); });
     map.on('dragstart', () => { if (mode === 2) { mode = 1; paint(); } }); // moving the map by hand stops following
     a.onclick = ev => { ev.preventDefault();
       if (mode === 0) { mode = 1; map.locate({ watch:true, enableHighAccuracy:true }); }
@@ -1253,7 +1259,15 @@ function addWandrer(name, txt, fid) {
 renderColors(); toolInfo(); showThr();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 renderLegend();
-$('sheetBar').onclick = () => { const o = $('side').classList.toggle('open'); $('sheetBar').setAttribute('aria-expanded', o); $('sheetArrow').textContent = o ? '▾' : '▴'; };
+const setSheet = o => { $('side').classList.toggle('open', o); $('sheetBar').setAttribute('aria-expanded', o); $('sheetArrow').textContent = o ? '▾' : '▴'; };
+$('sheetBar').onclick = () => setSheet(!$('side').classList.contains('open'));
+/* swipes: on the bar, down closes and up opens; in the open panel, down from the top of its list closes */
+{ let y0 = null, fromTop = false;
+  $('side').addEventListener('touchstart', e => { y0 = e.touches[0].clientY; fromTop = $('side').scrollTop <= 0 || e.target.closest('#sheetBar'); }, { passive:true });
+  $('side').addEventListener('touchend', e => { if (y0 === null) return; const dy = e.changedTouches[0].clientY - y0; y0 = null;
+    const open = $('side').classList.contains('open');
+    if (dy > 50 && open && fromTop) setSheet(false);
+    else if (dy < -40 && !open) setSheet(true); }, { passive:true }); }
 /* info tips: on hover, and on click/tap (stays open until a click elsewhere) */
 { const box = document.createElement('div'); box.id = 'tipBox'; box.hidden = true; document.body.append(box); let pinned = null;
   const show = el => { box.innerHTML = el.dataset.tip; box.hidden = false; const r = el.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
@@ -1271,6 +1285,12 @@ $('helpBtn').onclick = () => $('helpDlg').showModal(); $('helpClose').onclick = 
 if (new Date().getMonth() === 11) { $('mascot').src = 'assets/santa-192.png'; $('mascot').alt = 'Santa Clus³, the December mascot'; }
 fetch('https://api.github.com/repos/florentchevallier/square-squire/commits/main').then(r => r.ok ? r.json() : null).then(c => {
   if (!c || !c.sha) return; const a = $('buildLink'); a.textContent = c.sha.slice(0, 7); a.href = c.html_url; $('build').hidden = false;
+  /* the page's own date (Last-Modified, kept in the cached copy too) older than the last commit: this is an old copy */
+  const page = Date.parse(document.lastModified), commit = Date.parse(c.commit.committer.date);
+  if (page && commit && page < commit - 60000 && Date.now() - page > 120000) {
+    const old = document.createElement('div'); old.className = 'oldcopy';
+    old.innerHTML = `This page is an older copy (${new Date(page).toLocaleString()}). <a href="#">Reload</a>`;
+    old.querySelector('a').onclick = ev => { ev.preventDefault(); location.reload(); }; document.body.append(old); }
 }).catch(() => {});
 window.__SQP = { ST, analyze, findBridges, map, L_ };
 restore();

@@ -1,7 +1,7 @@
 /* The Square Squire service worker: makes the tool installable and lets it open offline.
-   The page itself is network first, so an update shows as soon as you are online;
+   The page itself is network first (revalidated with the server, never from the HTTP cache), so an update shows as soon as you are online;
    libraries and images are cache first. Map tiles and the build number are never cached. */
-const CACHE = 'square-squire-v1';
+const CACHE = 'square-squire-v2';
 const LIBS = [
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
@@ -22,7 +22,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   const own = url.origin === location.origin && url.pathname.startsWith(new URL('./', location).pathname);
   if (req.mode === 'navigate' && own) {           // the page: network first, cache as fallback
-    e.respondWith(fetch(req).then(r => { const c = r.clone(); caches.open(CACHE).then(k => k.put('./', c)); return r; })
+    e.respondWith(fetch(req, { cache:'no-cache' }).then(r => { const c = r.clone(); caches.open(CACHE).then(k => k.put('./', c)); return r; })
       .catch(() => caches.match('./')));
   } else if (LIBS.includes(req.url) || (own && url.pathname.includes('/assets/'))) {   // cache first
     e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => {
