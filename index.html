@@ -74,6 +74,7 @@ label.cat{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;marg
 .warn{color:#b26a00}
 code{font-size:12px;background:#f0efe9;padding:0 3px;border-radius:3px}
 #sheetBar{display:none}
+.locate a{display:flex!important;align-items:center;justify-content:center;color:#444}.locate.on a{color:#1a73e8}.locate.follow a{background:#1a73e8;color:#fff}
 .lvlbox .seg{background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.25);border:0}
 .mapstats .lh .sum{font-weight:400;color:var(--mute)}
 @media(max-width:800px){
@@ -389,9 +390,8 @@ function gpxTiles(g, z) {
   for (const seg of g.segs) {
     for (let i = 0; i < seg.length; i++) {
       const a = seg[i], b = seg[i+1] || seg[i];
-      const ax = lon2x(a[1],z), ay = lat2y(a[0],z), bx = lon2x(b[1],z), by = lat2y(b[0],z);
-      const n = Math.max(1, Math.ceil(Math.max(Math.abs(bx-ax), Math.abs(by-ay))*10));
-      for (let j = 0; j <= n; j++) { const t = j/n; S.add(Math.floor(ax+(bx-ax)*t)*K + Math.floor(ay+(by-ay)*t)); }
+      /* every tile the segment crosses, exactly (a corner cut, however small, counts) */
+      walkTiles(lon2x(a[1],z), lat2y(a[0],z), lon2x(b[1],z), lat2y(b[0],z), k => S.add(k));
     }
   }
   for (const w of g.wpts) S.add(Math.floor(lon2x(w[1],z))*K + Math.floor(lat2y(w[0],z)));
@@ -576,6 +576,30 @@ const MapLogo = L.Control.extend({ options:{ position:'topright' }, onAdd() { co
 new MapLogo().addTo(map);
 L.control.layers(bases, null, { collapsed:true, position:'topright' }).addTo(map);
 L.control.zoom({ position:'topright' }).addTo(map);
+/* locate: 1st tap shows where you are, 2nd follows you, 3rd stops. The position stays in the browser. */
+const LocateCtl = L.Control.extend({ options:{ position:'topright' },
+  onAdd() { const bar = L.DomUtil.create('div', 'leaflet-bar locate'); const a = L.DomUtil.create('a', '', bar);
+    a.href = '#'; a.role = 'button'; a.title = 'Show my position (tap again to follow, again to stop)';
+    a.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>';
+    L.DomEvent.disableClickPropagation(bar);
+    let mode = 0, dot = null, ring = null; // 0 off, 1 shown, 2 following
+    const paint = () => { bar.classList.toggle('on', mode === 1); bar.classList.toggle('follow', mode === 2); };
+    const stop = () => { map.stopLocate(); if (dot) { map.removeLayer(dot); map.removeLayer(ring); dot = ring = null; } mode = 0; paint(); };
+    map.on('locationfound', e => {
+      if (!dot) { ring = L.circle(e.latlng, { radius:e.accuracy, color:'#1a73e8', weight:1, fillOpacity:0.12, interactive:false }).addTo(map);
+        dot = L.circleMarker(e.latlng, { radius:7, color:'#fff', weight:2, fillColor:'#1a73e8', fillOpacity:1, interactive:false }).addTo(map);
+        map.setView(e.latlng, Math.max(map.getZoom(), 15)); }
+      else { dot.setLatLng(e.latlng); ring.setLatLng(e.latlng).setRadius(e.accuracy); if (mode === 2) map.panTo(e.latlng); }
+    });
+    map.on('locationerror', e => { msg(`Position not available: ${e.message}`); stop(); });
+    map.on('dragstart', () => { if (mode === 2) { mode = 1; paint(); } }); // moving the map by hand stops following
+    a.onclick = ev => { ev.preventDefault();
+      if (mode === 0) { mode = 1; map.locate({ watch:true, enableHighAccuracy:true }); }
+      else if (mode === 1) { mode = 2; if (dot) map.panTo(dot.getLatLng()); }
+      else return stop();
+      paint(); };
+    return bar; } });
+new LocateCtl().addTo(map);
 
 /* ---------- legend (also toggles layers) ---------- */
 const Legend = L.Control.extend({
