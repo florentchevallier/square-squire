@@ -60,7 +60,7 @@ label.cat{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;marg
 .foot{margin-top:28px;padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--mute);text-align:center;line-height:1.7}
 .foot a{color:var(--mute)}
 .foot .footlogo{margin-bottom:6px}.foot .footlogo img{width:84px;height:84px;object-fit:contain;display:block;margin:0 auto}
-.maplogo{position:relative;background:#fff;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.25);padding:4px;line-height:0}.maplogo img{width:44px;height:44px}
+.maplogo{position:relative;background:#fff;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.25);padding:4px;line-height:0}.maplogo img{width:44px;height:44px;cursor:pointer}
 .maplogo .tip{visibility:hidden;opacity:0;transition:opacity .15s,visibility 0s .4s;position:absolute;right:100%;top:0;margin-right:8px;background:#fff;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.25);padding:8px 10px;font:12px/1.5 system-ui,sans-serif;white-space:nowrap;color:#1d1d1b}
 .maplogo .tip::after{content:'';position:absolute;top:0;left:100%;width:12px;height:100%}
 .maplogo:hover .tip{visibility:visible;opacity:1;transition:opacity .15s,visibility 0s}
@@ -485,7 +485,11 @@ function wandrerProfile(z, files) {
 }
 
 /* ---------- map ---------- */
-const map = L.map('map', { zoomControl:false, preferCanvas:true, zoomSnap:0.5, zoomDelta:0.5, wheelPxPerZoomLevel:120, wheelDebounceTime:60 }).setView([48.13, 11.5], 10);
+const map = L.map('map', { zoomControl:false, preferCanvas:true, zoomSnap:0.5, zoomDelta:0.5, wheelPxPerZoomLevel:120, wheelDebounceTime:60 }).setView([50, 10], 4); // first visit: Europe
+/* the last view is remembered (this browser only) */
+let hadView = false;
+try { const v = JSON.parse(localStorage.getItem('sqp-view') || 'null'); if (v && v.c && v.z) { map.setView(v.c, v.z); hadView = true; } } catch(e) {}
+{ let t = null; map.on('moveend', () => { clearTimeout(t); t = setTimeout(() => { try { const c = map.getCenter(); localStorage.setItem('sqp-view', JSON.stringify({ c:[+c.lat.toFixed(5), +c.lng.toFixed(5)], z: map.getZoom() })); } catch(e) {} }, 500); }); }
 const local = location.protocol === 'file:';
 const OSM = local ? 'OSM standard (needs local server)' : 'OSM standard';
 const bases = {
@@ -582,8 +586,10 @@ const startLayer = L.layerGroup().addTo(map);
 function drawStart() { startLayer.clearLayers(); if (ST.start) L.circleMarker(ST.start, { radius:8, color:'#000', weight:3, fillColor:'#fff', fillOpacity:1, interactive:false }).bindTooltip('Start', { permanent:true, direction:'right' }).addTo(startLayer); }
 const uberLayer = L.layerGroup().addTo(map), labelLayer = L.layerGroup().addTo(map), brLabels = L.layerGroup().addTo(map), gpxLayer = L.layerGroup().addTo(map);
 const MapLogo = L.Control.extend({ options:{ position:'topright' }, onAdd() { const d = L.DomUtil.create('div', 'maplogo');
-  d.innerHTML = '<img src="assets/logo-180.png" alt="The Square Squire"><div class="tip">The Square Squire, a project by Florent Chevallier<br><a href="https://github.com/florentchevallier/square-squire" target="_blank" rel="noopener">GitHub project</a></div>';
-  L.DomEvent.disableClickPropagation(d); return d; } });
+  d.innerHTML = '<img src="assets/logo-180.png" alt="The Square Squire" title="Center on my yard"><div class="tip">The Square Squire, a project by Florent Chevallier<br><a href="https://github.com/florentchevallier/square-squire" target="_blank" rel="noopener">GitHub project</a></div>';
+  L.DomEvent.disableClickPropagation(d);
+  d.querySelector('img').onclick = () => { const B = baseOf(ST.z); if (B && B.yard.size) fitTiles(B.yard, ST.z); else locTip(d, 'Load a Squadrats export to center on your yard.'); };
+  return d; } });
 new MapLogo().addTo(map);
 L.control.layers(bases, null, { collapsed:true, position:'topright' }).addTo(map);
 L.control.zoom({ position:'topright' }).addTo(map);
@@ -1396,7 +1402,8 @@ function addSquadrats(txt) {
   ST.sq = { sizes: p.sizes, V: { 14: rasterize(p.rings.squadrats||[], 14), 17: rasterize(p.rings.squadratinhos||[], 17) } };
   ST.base = {}; ST.gpx.forEach(g => g.eff = {});
   const B = baseOf(ST.z);
-  if (B.yard.size) fitTiles(B.yard, ST.z);
+  if (B.yard.size && !hadView && !ST.fitted) fitTiles(B.yard, ST.z); // only on a first visit: later, the remembered view stays
+  ST.fitted = true;
   renderGpx(); schedule();
 }
 
