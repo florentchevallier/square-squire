@@ -65,13 +65,13 @@ On a computer, in Chrome or Edge, you can also **link folders**: the newest `squ
   "format": "square-squire-access", "version": 1, "created": "2026-12-24",
   "sources": [
     { "mode": "bike", "date": "2026-12-04",
-      "levels": { "14": { "blocks": [bx, by, …], "low": [x, y, metres, edge, …] }, "17": { … } } }
+      "levels": { "14": { "block": 1, "blocks": [bx, by, …], "low": [x, y, metres, edge, …] }, "17": { "block": 8, … } } }
   ],
   "marks": { "14": [[x, y, "impossible", "2026-12-20"], …], "17": [ … ] }
 }
 ```
 
-- Tiles are web map tiles (`x`, `y`) at zoom 14 (squadrats) and 17 (squadratinhos). `blocks` lists the blocks of 8 × 8 tiles a source can judge, well inside its coverage.
+- Tiles are web map tiles (`x`, `y`) at zoom 14 (squadrats) and 17 (squadratinhos). `blocks` lists the blocks a source can judge, well inside its coverage; `block` is their size in tiles (about 1.6 km: one squadrat, 8 × 8 squadratinhos).
 - `low` lists, for every tile of those blocks with less than 100 m of way, the metres of way in the tile and whether a way runs along its edge (`1`/`0`). A judged tile missing from `low` has at least 100 m of way.
 - `mode` is `bike`, `foot` or `unknown` (counts for both); `date` is the date of the Wandrer export. For each tile and each mode, the newest source wins.
 - `marks` are tiles checked on the ground: `impossible`, `uncertain`, `foot-only`, `bike-only` or `reachable`, with their date. They win over any measure.
