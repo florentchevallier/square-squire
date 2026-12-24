@@ -481,6 +481,20 @@ function wandrerProfile(z, files) {
   // a tile is covered when its block (about 1.6 km) and the 8 surrounding blocks all contain ways
   const blocks = new Set();
   for (const k of len.keys()) blocks.add((kx(k)>>sh)*K + (ky(k)>>sh));
+  /* holes: blocks without any way but enclosed by blocks with ways (a lake, a forest, a military area) cannot be the edge
+     of an export: they count as covered. Empty blocks connected to the outside stay unjudged. */
+  if (blocks.size) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const b of blocks) { const x = kx(b), y = ky(b); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    x0--; y0--; x1++; y1++;
+    const out = new Set(), stack = [];
+    const push = b => { if (!blocks.has(b) && !out.has(b)) { out.add(b); stack.push(b); } };
+    for (let x = x0; x <= x1; x++) { push(x*K + y0); push(x*K + y1); }
+    for (let y = y0; y <= y1; y++) { push(x0*K + y); push(x1*K + y); }
+    while (stack.length) { const b = stack.pop(), x = kx(b), y = ky(b);
+      if (x > x0) push(b-K); if (x < x1) push(b+K); if (y > y0) push(b-1); if (y < y1) push(b+1); }
+    for (let x = x0+1; x < x1; x++) for (let y = y0+1; y < y1; y++) { const b = x*K + y; if (!blocks.has(b) && !out.has(b)) blocks.add(b); }
+  }
   const okBlock = new Map();
   const blockOk = b => { let v = okBlock.get(b); if (v === undefined) { v = true;
     for (let dx = -1; dx <= 1 && v; dx++) for (let dy = -1; dy <= 1; dy++) if (!blocks.has(b+dx*K+dy)) { v = false; break; } okBlock.set(b, v); } return v; };
@@ -1043,6 +1057,8 @@ function measure(files, mode, date) {
 }
 /* adds or replaces a source (same date and same blocks: the same data) */
 function addSource(src) {
+  // a source of the same mode and date whose blocks all lie in the new one is superseded (measured again, or by an older rule)
+  ST.src = ST.src.filter(x => x.id === src.id || !(x.mode === src.mode && x.date === src.date && [...x.lv[17].blocks].every(b => src.lv[17].blocks.has(b))));
   const i = ST.src.findIndex(x => x.id === src.id);
   if (i >= 0) ST.src[i] = src; else ST.src.push(src);
   ST.srcVer++; saveAccess();
@@ -1147,7 +1163,8 @@ function importAccess(o) {
   ST.detectNote = `Imported ${ns} source(s) and ${nm} manual mark(s). ` + sourcesNote();
   toolInfo(); schedule();
 }
-function saveAccess() { if (!$('persist').checked) return; dbSet('access', { src: ST.src, seen: ST.seen }).catch(() => {}); }
+const MEASURE_V = 2; // bump when the measuring rules change: linked folders are measured again
+function saveAccess() { if (!$('persist').checked) return; dbSet('access', { src: ST.src, seen: ST.seen, mv: MEASURE_V }).catch(() => {}); }
 
 /* ---------- linked folders (Chrome/Edge on a computer): the newest Squadrats export and every Wandrer export ---------- */
 const canFolder = 'showDirectoryPicker' in window;
@@ -1347,7 +1364,7 @@ async function restore() {
   // older versions stored whole files: drop the content, keep the names
   if (files && files.some(f => f.blob)) { files = files.map(({ fid, kind, name, handle }) => ({ fid, kind, name, handle: handle || null })); dbSet('files', files).catch(() => {}); }
   ST.files = files || []; ST.saved = s || null;
-  try { const a = await dbGet('access'); if (a) { ST.src = a.src || []; ST.seen = a.seen || {}; ST.srcVer++;
+  try { const a = await dbGet('access'); if (a) { ST.src = a.src || []; ST.seen = a.mv === MEASURE_V ? a.seen || {} : {}; ST.srcVer++;
       // first measures used blocks of 8x8 squadrats: split them into single squadrats
       for (const x of ST.src) if (!x.bsv) { const nb = new Set(); for (const b of x.lv[14].blocks) for (let u = 0; u < 8; u++) for (let v = 0; v < 8; v++) nb.add((kx(b)*8+u)*K + ky(b)*8+v); x.lv[14].blocks = nb; x.bsv = 2; } } ST.folders = (await dbGet('folders')) || []; } catch(e) {}
   renderFolders();
