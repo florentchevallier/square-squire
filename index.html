@@ -222,10 +222,10 @@ const MIN_CLUSTER = { 14: 5, 17: 12 }; // a cluster is a group of at least 5 com
 const DEF = {
   visited:['#6f9fc0',0.30], yard:['#1f7a3a',0.35], newyard:['#1b5e20',0.9], newtiles:['#ffd400',0.75],
   second:['#e07b00',0.20], linked:['#ff1744',0.45], uber:['#7b2cbf',1], bridge:['#d500f9',0.55], planned:['#00bcd4',0.65],
-  imp:['#d50000',0.55], diff:['#ff9100',0.55], footonly:['#9e9d24',0.6], bikeonly:['#000000',0.55],
+  imp:['#d50000',0.55], diff:['#ff9100',0.55], footonly:['#9e9d24',0.6], bikeonly:['#000000',0.55], despite:['#d50000',0],
   wUntraveled:['#ff0000',0.9], wUntraveledUnpaved:['#ffaa00',0.9], wTraveled:['#00e1ff',0.9], wTraveledFoot:['#9c27b0',0.9], wachievementBoundary:['#666666',0.8], wother:['#888888',0.8]
 };
-const LABELS = {visited:'Visited tiles',yard:'Current yard',newyard:'Yard gained',newtiles:'New tiles (GPX/planned)',second:'Clusters',linked:'Clusters connected',uber:'Übersquadrat',bridge:'Bridges',planned:'Planned tiles',imp:'Impossible tiles',diff:'Uncertain tiles',footonly:'Foot only',bikeonly:'Bike only',wUntraveled:'Wandrer: untraveled',wUntraveledUnpaved:'Wandrer: untraveled, unpaved',wTraveled:'Wandrer: traveled',wTraveledFoot:'Wandrer: traveled on foot',wachievementBoundary:'Wandrer: boundaries',wother:'Wandrer: other'};
+const LABELS = {visited:'Visited tiles',yard:'Current yard',newyard:'Yard gained',newtiles:'New tiles (GPX/planned)',second:'Clusters',linked:'Clusters connected',uber:'Übersquadrat',bridge:'Bridges',planned:'Planned tiles',imp:'Impossible tiles',diff:'Uncertain tiles',footonly:'Foot only',bikeonly:'Bike only',despite:'Visited despite detection',wUntraveled:'Wandrer: untraveled',wUntraveledUnpaved:'Wandrer: untraveled, unpaved',wTraveled:'Wandrer: traveled',wTraveledFoot:'Wandrer: traveled on foot',wachievementBoundary:'Wandrer: boundaries',wother:'Wandrer: other'};
 let COL = JSON.parse(JSON.stringify(DEF));
 try { const s = JSON.parse(localStorage.getItem('sqp-colors')||'null'); if (s) for (const k in s) if (COL[k]) COL[k] = s[k]; } catch(e) {}
 // first defaults for foot/bike only were too close to the bridges: move saved old defaults to the new ones
@@ -235,7 +235,7 @@ const saveCol = () => { try { localStorage.setItem('sqp-colors', JSON.stringify(
 
 /* ---------- state ---------- */
 const ST = { start:null, order:{14:[],17:[]}, mode:'bike', z:17, sq:null, gpx:[], wand:[], planned:{14:new Set(),17:new Set()}, marks:{14:new Map(),17:new Map()}, auto:{14:new Map(),17:new Map()},
-  legacy:{14:new Map(),17:new Map()}, src:[], srcVer:1, markT:{14:new Map(),17:new Map()}, folders:[], seen:{},
+  legacy:{14:new Map(),17:new Map()}, autoVisited:{14:new Map(),17:new Map()}, src:[], srcVer:1, markT:{14:new Map(),17:new Map()}, folders:[], seen:{},
   tool:'', thr:{14:10,17:20}, base:{}, after:null, bridges:[], files:[], restoring:false };
 const $ = id => document.getElementById(id);
 const msg = t => { $('msg').textContent = t; };
@@ -586,7 +586,7 @@ const WandLayer = L.GridLayer.extend({
 });
 
 const L_ = {};
-['visited','second','yard','linked','newtiles','newyard','imp','diff','footonly','bikeonly','bridge','planned'].forEach((k,i) => { L_[k] = new TileSetLayer(k, { zIndex: 10+i }).addTo(map); });
+['visited','second','yard','linked','newtiles','newyard','imp','diff','footonly','bikeonly','despite','bridge','planned'].forEach((k,i) => { L_[k] = new TileSetLayer(k, { zIndex: 10+i }); if (k !== 'despite') L_[k].addTo(map); }); // despite: off by default
 const startLayer = L.layerGroup().addTo(map);
 function drawStart() { startLayer.clearLayers(); if (ST.start) L.circleMarker(ST.start, { radius:8, color:'#000', weight:3, fillColor:'#fff', fillOpacity:1, interactive:false }).bindTooltip('Start', { permanent:true, direction:'right' }).addTo(startLayer); }
 const COVER_COL = '#37474f', covLayer = L.layerGroup().addTo(map);
@@ -667,7 +667,7 @@ function renderLegend() {
   const sec = t => { const s = document.createElement('div'); s.className = 'sec'; s.textContent = t; d.append(s); };
   const has = k => L_[k].set && L_[k].set.size;
   sec('Tiles');
-  for (const k of ['visited','yard','second','newtiles','newyard','linked','planned','bridge','imp','diff','footonly','bikeonly']) if (has(k)) row(LABELS[k], COL[k][0], COL[k][1], HATCH.has(k) ? 'hatch' : 'fill', L_[k]);
+  for (const k of ['visited','yard','second','newtiles','newyard','linked','planned','bridge','imp','diff','footonly','bikeonly','despite']) if (has(k)) row(LABELS[k], COL[k][0], COL[k][1], HATCH.has(k) ? 'hatch' : 'fill', L_[k]);
   if (uberLayer.getLayers().length) row('Übersquadrat (dashed: before)', COL.uber[0], 1, 'line', uberLayer);
   if (covLayer.getLayers().length) row('Analysed area (Wandrer)', COVER_COL, 1, 'line', covLayer);
   if (labelLayer.getLayers().length || brLabels.getLayers().length || ST.gpx.length) sec('Other');
@@ -710,6 +710,9 @@ function drawMarks() {
   const keys = new Set([...ST.auto[z].keys(), ...ST.marks[z].keys()]);
   for (const k of keys) { const c = status(k, z); if (c) sets[c].add(k); }
   L_.imp.setTiles(sets.x, z); L_.diff.setTiles(sets.d, z); L_.footonly.setTiles(sets.f, z); L_.bikeonly.setTiles(sets.b, z);
+  // visited tiles that the measures judge impossible or uncertain (private ground, paid entry…: not necessarily a mistake)
+  const dsp = new Set(); for (const [k, p] of ST.autoVisited[z]) if (!ST.marks[z].has(k) && /^[xd]$/.test(classify(p, ST.mode))) dsp.add(k);
+  L_.despite.setTiles(dsp, z);
   return sets;
 }
 
@@ -1064,14 +1067,15 @@ function ensureAuto(z) {
   const V = B ? B.V : null;
   const near = k => { if (V && V.has(k)) return false; if (!V || all) return true;
     for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) if (V.has(k+dx*K+dy)) return true; return false; };
-  const res = new Map();
+  const res = new Map(), vis = new Map();
   for (const k of cand) {
+    if (V && V.has(k)) { const p = letter(k, 'bike') + letter(k, 'foot'); if (/[ns]/.test(p)) vis.set(k, p); continue; } // visited all the same
     if (!near(k)) continue;
     let p = letter(k, 'bike') + letter(k, 'foot');
     const old = ST.legacy[z].get(k); if (old) p = (p[0] === 'u' ? old[0] : p[0]) + (p[1] === 'u' ? old[1] : p[1]);
     if (/[ns]/.test(p)) res.set(k, p);
   }
-  ST.auto[z] = res;
+  ST.auto[z] = res; ST.autoVisited[z] = vis;
   // outline of the analysed area (all sources, this level)
   covLayer.clearLayers();
   const cov = new Set(); for (const x of ST.src) for (const b of x.lv[z].blocks) cov.add(b);
