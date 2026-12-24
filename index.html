@@ -146,6 +146,7 @@ html,body{overscroll-behavior:none} /* no pull-to-refresh: a swipe down closes t
 
   <h2>Unreachable tiles <span class="info" tabindex="0" data-tip="From the loaded Wandrer exports, bike and foot ones separately (OSM ways open to bikes or to walkers): a tile with no way at all is &lt;b class=&quot;ko&quot;&gt;impossible&lt;/b&gt;; a tile where a way only cuts a corner (less than the threshold below) or only runs along its edge is &lt;b class=&quot;warn&quot;&gt;uncertain&lt;/b&gt;: the visit depends on a little GPS luck. On a ride, a tile reachable only on foot is shown as &lt;b style=&quot;color:#7a7a10&quot;&gt;foot only&lt;/b&gt;: reachable, but you will have to walk (it counts as uncertain for bridges); on foot, the same goes for &lt;b style=&quot;color:#000&quot;&gt;bike only&lt;/b&gt; tiles. With &lt;i&gt;Any&lt;/i&gt;, those are shown for information only. Each Wandrer export is bike or foot according to its name (you can change it in the Wandrer list). Only unvisited tiles within 3 tiles of your visited area, and well inside the area where the exports actually contain ways (about 1.5 km from its edge), are checked. Your manual marks always win.">ⓘ</span></h2>
   <div class="row"><span>I am planning a</span><div class="seg" id="mode"><button data-m="bike">Ride</button><button data-m="foot">Walk / run</button><button data-m="any">Any</button></div></div>
+  <div class="row"><span class="grow">Show them</span><select id="showWhere"><option value="near">near my tiles (3 tiles)</option><option value="all">everywhere analysed</option></select></div>
   <div class="row"><span class="grow">Uncertain below</span><input type="number" id="dthr" min="0" max="98" step="2" value="12"> m of way in the tile</div>
   <div class="row"><button class="btn" id="detect">Detect from Wandrer</button><button class="btn" id="clearAuto">Clear detection</button></div>
   <div class="row"><button class="btn" id="exportAccess">Export detections</button><span class="info" tabindex="0" data-tip="Saves the measures behind the detection (metres of way per tile, bike and foot, with the date of each Wandrer export) and your manual marks in a .json file, with nothing personal in it: no visited tile, no file name. Drop it here, on any device, to bring them back; it is merged with what you have, tile by tile and mode by mode, the most recent measure winning. Manual marks win over detections. It is only an indicator of difficulty: the ground is the only authority.">ⓘ</span></div>
@@ -452,8 +453,11 @@ function walkTiles(ax, ay, bx, by, cb) {
   }
 }
 
+/* coverage blocks are about 1.6 km at both levels: 8x8 squadratinhos, one squadrat */
+const bsh = z => Math.max(0, z-14);
 /* metres of Wandrer way per tile, and coverage tiles, at level z */
 function wandrerProfile(z, files) {
+  const sh = bsh(z);
   const n = Math.pow(2,z), len = new Map(), near = new Set(), cover = new Set(), E = 40075016.686;
   for (const w of files) {
     const lenW = new Map();
@@ -473,13 +477,13 @@ function wandrerProfile(z, files) {
     for (const [k,v] of lenW) len.set(k, Math.max(len.get(k)||0, v)); // overlapping exports hold the same ways: max, not sum
   }
   // coverage from the ways themselves (exports are clipped to an area, and their boundaries are not reliable):
-  // a tile is covered when its block of 8x8 tiles and the 8 surrounding blocks all contain ways
+  // a tile is covered when its block (about 1.6 km) and the 8 surrounding blocks all contain ways
   const blocks = new Set();
-  for (const k of len.keys()) blocks.add((kx(k)>>3)*K + (ky(k)>>3));
+  for (const k of len.keys()) blocks.add((kx(k)>>sh)*K + (ky(k)>>sh));
   const okBlock = new Map();
   const blockOk = b => { let v = okBlock.get(b); if (v === undefined) { v = true;
     for (let dx = -1; dx <= 1 && v; dx++) for (let dy = -1; dy <= 1; dy++) if (!blocks.has(b+dx*K+dy)) { v = false; break; } okBlock.set(b, v); } return v; };
-  cover.has = k => blockOk((kx(k)>>3)*K + (ky(k)>>3));
+  cover.has = k => blockOk((kx(k)>>sh)*K + (ky(k)>>sh));
   const okBlocks = new Set(); for (const b of blocks) if (blockOk(b)) okBlocks.add(b);
   return { len, near, cover, okBlocks };
 }
@@ -584,6 +588,7 @@ const L_ = {};
 ['visited','second','yard','linked','newtiles','newyard','imp','diff','footonly','bikeonly','bridge','planned'].forEach((k,i) => { L_[k] = new TileSetLayer(k, { zIndex: 10+i }).addTo(map); });
 const startLayer = L.layerGroup().addTo(map);
 function drawStart() { startLayer.clearLayers(); if (ST.start) L.circleMarker(ST.start, { radius:8, color:'#000', weight:3, fillColor:'#fff', fillOpacity:1, interactive:false }).bindTooltip('Start', { permanent:true, direction:'right' }).addTo(startLayer); }
+const COVER_COL = '#37474f', covLayer = L.layerGroup().addTo(map);
 const uberLayer = L.layerGroup().addTo(map), labelLayer = L.layerGroup().addTo(map), brLabels = L.layerGroup().addTo(map), gpxLayer = L.layerGroup().addTo(map);
 const MapLogo = L.Control.extend({ options:{ position:'topright' }, onAdd() { const d = L.DomUtil.create('div', 'maplogo');
   d.innerHTML = '<img src="assets/logo-180.png" alt="The Square Squire" title="Center on my yard"><div class="tip">The Square Squire, a project by Florent Chevallier<br><a href="https://github.com/florentchevallier/square-squire" target="_blank" rel="noopener">GitHub project</a></div>';
@@ -663,6 +668,7 @@ function renderLegend() {
   sec('Tiles');
   for (const k of ['visited','yard','second','newtiles','newyard','linked','planned','bridge','imp','diff','footonly','bikeonly']) if (has(k)) row(LABELS[k], COL[k][0], COL[k][1], HATCH.has(k) ? 'hatch' : 'fill', L_[k]);
   if (uberLayer.getLayers().length) row('Übersquadrat (dashed: before)', COL.uber[0], 1, 'line', uberLayer);
+  if (covLayer.getLayers().length) row('Analysed area (Wandrer)', COVER_COL, 1, 'line', covLayer);
   if (labelLayer.getLayers().length || brLabels.getLayers().length || ST.gpx.length) sec('Other');
   if (labelLayer.getLayers().length) row('Cluster sizes', '#888888', 0.15, 'fill', labelLayer);
   if (brLabels.getLayers().length) row('Bridge gains', COL.bridge[0], 0.15, 'fill', brLabels);
@@ -839,7 +845,18 @@ function renderGpx() {
 
 function renderWand() {
   const box = $('wands'); box.textContent = ''; setTimeout(renderLegend, 0);
-  if (!ST.wand.length) { box.textContent = 'None.'; return; }
+  // exports found in the linked folders: measured, not drawn; loaded on demand
+  const more = (ST.folderFiles || []).filter(f => !ST.wand.some(w => w.file === f.name));
+  if (more.length) setTimeout(() => {
+    const it = document.createElement('div'); it.className = 'item';
+    const h = document.createElement('small'); h.textContent = 'In your linked folders (measured, not drawn):'; it.append(h);
+    for (const f of more) { const r = document.createElement('div'); r.className = 'row';
+      const nm = document.createElement('span'); nm.className = 'grow'; nm.textContent = f.name.replace(/\.km[lz]$/i, ''); nm.title = f.name;
+      const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Show on map';
+      b.onclick = async () => { b.disabled = true; b.textContent = 'Loading…'; try { await loadOne(await f.h.getFile(), f.name, f.h); } catch (e) { msg(`${f.name}: ${e.message}`); } renderWand(); renderLast(); };
+      r.append(nm, b); it.append(r); }
+    box.append(it); }, 0);
+  if (!ST.wand.length) { box.textContent = more.length ? '' : 'None.'; return; }
   for (const w of ST.wand) {
     const it = document.createElement('div'); it.className = 'item';
     const r = document.createElement('div'); r.className = 'row';
@@ -996,7 +1013,7 @@ $('planExport').onclick = () => {
 
 /* ---------- unreachable detection ----------
    Each measured source (one or more Wandrer exports of the same mode and date) keeps, for both levels, the blocks of
-   8x8 tiles it can judge (well inside its coverage) and, for every tile of those blocks with less than CAP metres of
+   about 1.6 km (8x8 squadratinhos, or one squadrat) it can judge (well inside its coverage) and, for every tile of those blocks with less than CAP metres of
    way, the metres and whether a way runs along its edge. The verdict comes later, with each user's threshold:
    for each tile and each mode, the newest source that judges it wins. Manual marks always win. */
 const DETECT_V = 5; // version of the old remembered verdicts (kept until "Clear detection")
@@ -1011,13 +1028,14 @@ function measure(files, mode, date) {
   const lv = {};
   for (const z of [14, 17]) {
     const P = wandrerProfile(z, files), low = new Map();
-    for (const b of P.okBlocks) { const bx = kx(b)*8, by = ky(b)*8;
-      for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const k = (bx+i)*K + by+j, l = P.len.get(k) || 0;
+    const bs = 1 << bsh(z);
+    for (const b of P.okBlocks) { const bx = kx(b)*bs, by = ky(b)*bs;
+      for (let i = 0; i < bs; i++) for (let j = 0; j < bs; j++) { const k = (bx+i)*K + by+j, l = P.len.get(k) || 0;
         if (l < CAP) low.set(k, [Math.round(l*10)/10, P.near.has(k) ? 1 : 0]); } }
     lv[z] = { blocks: P.okBlocks, low };
   }
   let h = 0; for (const z of [14,17]) for (const b of lv[z].blocks) h = (h*31 + b) % 2147483647;
-  return { id: `${date}-${h}-${lv[17].low.size}`, mode, date, lv };
+  return { id: `${date}-${h}-${lv[17].low.size}`, mode, date, lv, bsv: 2 };
 }
 /* adds or replaces a source (same date and same blocks: the same data) */
 function addSource(src) {
@@ -1027,14 +1045,14 @@ function addSource(src) {
 }
 let accKey = '';
 function ensureAuto(z) {
-  const B = baseOf(z), lim = +$('dthr').value || 0, key = `${z}:${ST.srcVer}:${lim}:${B ? B.V.size : 0}:${ST.legacy[z].size}`;
+  const B = baseOf(z), lim = +$('dthr').value || 0, all = $('showWhere').value === 'all', key = `${z}:${ST.srcVer}:${lim}:${B ? B.V.size : 0}:${ST.legacy[z].size}:${all}`;
   if (key === accKey) return; accKey = key;
   // newest first, for each block
   const idx = new Map();
   const list = ST.src.map((x, i) => [x, i]).sort((a, b) => a[0].date < b[0].date ? 1 : a[0].date > b[0].date ? -1 : b[1]-a[1]).map(a => a[0]);
   for (const x of list) for (const b of x.lv[z].blocks) { let a = idx.get(b); if (!a) idx.set(b, a = []); a.push(x); }
   const letter = (k, want) => {
-    for (const x of idx.get((kx(k)>>3)*K + (ky(k)>>3)) || []) {
+    for (const x of idx.get((kx(k)>>bsh(z))*K + (ky(k)>>bsh(z))) || []) {
       if (x.mode !== want && x.mode !== 'unknown') continue;
       const v = x.lv[z].low.get(k); if (!v) return 'o';
       return (v[0] === 0 && !v[1]) ? 'n' : v[0] < lim ? 's' : 'o';
@@ -1043,7 +1061,7 @@ function ensureAuto(z) {
   };
   const cand = new Set(ST.legacy[z].keys()); for (const x of ST.src) for (const k of x.lv[z].low.keys()) cand.add(k);
   const V = B ? B.V : null;
-  const near = k => { if (!V) return true; if (V.has(k)) return false;
+  const near = k => { if (V && V.has(k)) return false; if (!V || all) return true;
     for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) if (V.has(k+dx*K+dy)) return true; return false; };
   const res = new Map();
   for (const k of cand) {
@@ -1053,6 +1071,14 @@ function ensureAuto(z) {
     if (/[ns]/.test(p)) res.set(k, p);
   }
   ST.auto[z] = res;
+  // outline of the analysed area (all sources, this level)
+  covLayer.clearLayers();
+  const cov = new Set(); for (const x of ST.src) for (const b of x.lv[z].blocks) cov.add(b);
+  if (cov.size) { const bs = 1 << bsh(z), segs = [], ll = (x, y) => [y2lat(y*bs, z), x2lon(x*bs, z)];
+    for (const b of cov) { const x = kx(b), y = ky(b);
+      if (!cov.has(b-K)) segs.push([ll(x, y), ll(x, y+1)]); if (!cov.has(b+K)) segs.push([ll(x+1, y), ll(x+1, y+1)]);
+      if (!cov.has(b-1)) segs.push([ll(x, y), ll(x+1, y)]); if (!cov.has(b+1)) segs.push([ll(x, y+1), ll(x+1, y+1)]); }
+    L.polyline(segs, { color: COVER_COL, weight: 2, dashArray: '6 4', interactive: false }).addTo(covLayer); }
 }
 /* groups files by mode and date: exports made the same day are measured together, so that their seams are judged */
 function groups(files) { const g = new Map();
@@ -1080,10 +1106,10 @@ function exportAccess() {
     const blocks = [], low = [];
     for (const b of x.lv[z].blocks) blocks.push(kx(b), ky(b));
     for (const [k, v] of x.lv[z].low) low.push(kx(k), ky(k), v[0], v[1]);
-    return [z, { blocks, low }]; })) }));
+    return [z, { block: 1 << bsh(z), blocks, low }]; })) }));
   const marks = Object.fromEntries([14, 17].map(z => [z, [...ST.marks[z]].map(([k, c]) => [kx(k), ky(k), MARK_NAME[c], ST.markT[z].get(k) || today()])]));
   const o = { format: 'square-squire-access', version: 1, created: today(),
-    note: 'Difficulty indicator only: the ground is the only authority. Tiles are web map tiles (x, y) at zoom 14 and 17; blocks are 8x8 tiles; low lists x, y, metres of way, way along the edge (1/0) for each judged tile under 100 m.',
+    note: 'Difficulty indicator only: the ground is the only authority. Tiles are web map tiles (x, y) at zoom 14 and 17; blocks (block = their size in tiles) are the areas a source can judge; low lists x, y, metres of way, way along the edge (1/0) for each judged tile under 100 m.',
     sources, marks };
   const blob = new Blob([JSON.stringify(o)], { type: 'application/json' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `square-squire-access-${today()}.json`; a.click();
@@ -1096,12 +1122,13 @@ function importAccess(o) {
   for (const x of o.sources || []) {
     const lv = {};
     for (const z of [14, 17]) { const L0 = (x.levels || {})[z] || { blocks:[], low:[] }, blocks = new Set(), low = new Map();
-      for (let i = 0; i+1 < L0.blocks.length; i += 2) blocks.add(L0.blocks[i]*K + L0.blocks[i+1]);
+      const B = L0.block || 8, b = 1 << bsh(z), f = B >= b ? B / b : 0; // blocks of another size: split them (larger only)
+      if (f) for (let i = 0; i+1 < L0.blocks.length; i += 2) for (let u = 0; u < f; u++) for (let v = 0; v < f; v++) blocks.add((L0.blocks[i]*f+u)*K + L0.blocks[i+1]*f+v);
       for (let i = 0; i+3 < L0.low.length; i += 4) low.set(L0.low[i]*K + L0.low[i+1], [L0.low[i+2], L0.low[i+3]]);
       lv[z] = { blocks, low }; }
     let h = 0; for (const z of [14,17]) for (const b of lv[z].blocks) h = (h*31 + b) % 2147483647;
     const mode = ['bike', 'foot'].includes(x.mode) ? x.mode : 'unknown';
-    const src = { id: `${x.date}-${h}-${lv[17].low.size}`, mode, date: String(x.date || '').slice(0, 10) || today(), lv };
+    const src = { id: `${x.date}-${h}-${lv[17].low.size}`, mode, date: String(x.date || '').slice(0, 10) || today(), lv, bsv: 2 };
     const i = ST.src.findIndex(y => y.id === src.id); if (i >= 0) ST.src[i] = src; else ST.src.push(src); ns++;
   }
   // manual marks: the most recent wins
@@ -1137,7 +1164,7 @@ async function scanFolders(ask) {
     for await (const e of walk(d.handle, d.name + '/')) {
       const n = e.name.toLowerCase();
       if (n.endsWith('.kml') && n.startsWith('squadrats')) { const f = await e.h.getFile(); if (!sq || f.lastModified > sq.f.lastModified) sq = { f, h: e.h }; }
-      else if (n.endsWith('.kmz') || (n.endsWith('.kml') && n.includes('wandrer'))) { const f = await e.h.getFile(); wf.push({ f, path: e.path, mode: guessMode(e.name), date: guessDate(e.name, f.lastModified) }); }
+      else if (n.endsWith('.kmz') || (n.endsWith('.kml') && n.includes('wandrer'))) { const f = await e.h.getFile(); wf.push({ f, h: e.h, path: e.path, mode: guessMode(e.name), date: guessDate(e.name, f.lastModified) }); }
     }
   }
   if (sq && sq.f.name !== ST.sqName) { info(`Reading ${sq.f.name}…`); await loadOne(sq.f, sq.f.name, sq.h); }
@@ -1153,6 +1180,7 @@ async function scanFolders(ask) {
     if (parsed.length) addSource(measure(parsed, g[0].mode, g[0].date));
     for (const w of g) ST.seen[w.path] = sig(w);
   }
+  ST.folderFiles = wf.map(w => ({ name: w.f.name, h: w.h })).sort((a, b) => a.name.localeCompare(b.name)); renderWand();
   saveAccess();
   info(`${ST.folders.map(d => d.name).join(', ')}: ${sq ? sq.f.name + ', ' : ''}${wf.length} Wandrer export(s), ${todo.flat().length} newly measured.`);
   ST.detectNote = sourcesNote(); renderLast(); schedule();
@@ -1197,7 +1225,8 @@ $('wz').oninput = () => { $('wzv').textContent = $('wz').value; ST.wand.forEach(
 $('brBtn').onclick = () => { msg('Computing bridges…'); setTimeout(() => { runBridges(); msg(''); }, 20); };
 $('autoBr').onchange = () => schedule();
 $('colReset').onclick = () => { COL = JSON.parse(JSON.stringify(DEF)); saveCol(); renderColors(); refreshStyles(); };
-$('dthr').onchange = () => { saveSettings(); schedule(); }; // the verdict is recomputed from the kept measures
+$('dthr').onchange = () => { saveSettings(); schedule(); };
+$('showWhere').onchange = () => { saveSettings(); schedule(); }; // the verdict is recomputed from the kept measures
 
 /* ---------- persistence (IndexedDB) ---------- */
 let dbp = null;
@@ -1231,7 +1260,7 @@ function saveSettings() {
   clearTimeout(saveT);
   saveT = setTimeout(() => {
     const ser = m => ({ 14: [...m[14]], 17: [...m[17]] });
-    const s = { z: ST.z, thr: ST.thr, wz: +$('wz').value, dthr: +$('dthr').value, autoBr: $('autoBr').checked,
+    const s = { z: ST.z, thr: ST.thr, wz: +$('wz').value, dthr: +$('dthr').value, showWhere: $('showWhere').value, autoBr: $('autoBr').checked,
       planned: ser(ST.planned), order: ST.order, start: ST.start, ordersel: $('order').value, marks: ser(ST.marks), markT: ser(ST.markT), auto: ser(ST.legacy), autoV: DETECT_V,
       gpx: ST.gpx.map(g => ({ name: g.file, on: g.on, color: g.color })), wand: ST.wand.map(w => ({ name: w.file, on: w.on, show: w.show, mode: w.mode })), mode: ST.mode };
     // keep the settings of listed files that are not reopened yet
@@ -1313,7 +1342,9 @@ async function restore() {
   // older versions stored whole files: drop the content, keep the names
   if (files && files.some(f => f.blob)) { files = files.map(({ fid, kind, name, handle }) => ({ fid, kind, name, handle: handle || null })); dbSet('files', files).catch(() => {}); }
   ST.files = files || []; ST.saved = s || null;
-  try { const a = await dbGet('access'); if (a) { ST.src = a.src || []; ST.seen = a.seen || {}; ST.srcVer++; } ST.folders = (await dbGet('folders')) || []; } catch(e) {}
+  try { const a = await dbGet('access'); if (a) { ST.src = a.src || []; ST.seen = a.seen || {}; ST.srcVer++;
+      // first measures used blocks of 8x8 squadrats: split them into single squadrats
+      for (const x of ST.src) if (!x.bsv) { const nb = new Set(); for (const b of x.lv[14].blocks) for (let u = 0; u < 8; u++) for (let v = 0; v < 8; v++) nb.add((kx(b)*8+u)*K + ky(b)*8+v); x.lv[14].blocks = nb; x.bsv = 2; } } ST.folders = (await dbGet('folders')) || []; } catch(e) {}
   renderFolders();
   for (const f of ST.files) fidSeq = Math.max(fidSeq, (f.fid||0)+1);
   if (s) {
@@ -1322,7 +1353,7 @@ async function restore() {
     const de = (o, mk) => ({ 14: mk(o?.[14]||[]), 17: mk(o?.[17]||[]) });
     ST.planned = de(s.planned, a => new Set(a)); ST.marks = de(s.marks, a => new Map(a));
     ST.order = de(s.order, a => a); ST.start = s.start || null; drawStart(); if (s.ordersel) $('order').value = s.ordersel;
-    ST.markT = de(s.markT, a => new Map(a));
+    ST.markT = de(s.markT, a => new Map(a)); if (s.showWhere) $('showWhere').value = s.showWhere;
     // verdicts remembered by earlier versions: kept where no measure says anything, until "Clear detection"
     ST.legacy = s.autoV === DETECT_V ? de(s.auto, a => new Map(a)) : { 14:new Map(), 17:new Map() };
     if (s.z) { ST.z = s.z; [...$('lvl').children].forEach(b => b.classList.toggle('on', +b.dataset.z === ST.z)); }
