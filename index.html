@@ -116,8 +116,10 @@ html,body{overscroll-behavior:none} /* no pull-to-refresh: a swipe down closes t
   </div>
 
   <h2>Files</h2>
-  <div class="drop" id="drop">Drop here: Squadrats export (.kml), routes (.gpx), Wandrer exports (.kmz)<br><u>or click to choose</u></div>
+  <div class="drop" id="drop">Drop here: Squadrats export (.kml), routes (.gpx), Wandrer exports (.kmz), detections (.json)<br><u>or click to choose</u></div>
   <input type="file" id="file" multiple hidden><!-- no accept filter: Android greys out .kml/.kmz/.gpx, it knows no type for them -->
+  <div id="folders" class="row" hidden><button class="btn" id="linkFolder">Link a folder…</button><button class="btn" id="scanFolders" hidden>Scan folders</button><button class="lnk" id="unlinkFolders" hidden>Unlink</button><span class="info" tabindex="0" data-tip="Link the folders where you keep your Squadrats and Wandrer exports (sub-folders included): each time the tool opens, it loads the newest squadrats-….kml and measures the Wandrer exports it has not seen yet, one group at a time, without drawing them. Mode and date come from each file name.">ⓘ</span></div>
+  <div class="help" id="folderList"></div><div class="help" id="folderInfo"></div>
   <div id="msg"></div>
   <div id="last"></div>
   <div class="row"><label class="grow" id="persistL"><input type="checkbox" id="persist" checked> Remember my files and settings</label><span class="info" tabindex="0" data-tip="Only file names (and, on Chrome/Edge, a link to reopen them) are kept, never their content.">ⓘ</span><button class="lnk" id="forget">Forget</button></div>
@@ -144,8 +146,9 @@ html,body{overscroll-behavior:none} /* no pull-to-refresh: a swipe down closes t
 
   <h2>Unreachable tiles <span class="info" tabindex="0" data-tip="From the loaded Wandrer exports, bike and foot ones separately (OSM ways open to bikes or to walkers): a tile with no way at all is &lt;b class=&quot;ko&quot;&gt;impossible&lt;/b&gt;; a tile where a way only cuts a corner (less than the threshold below) or only runs along its edge is &lt;b class=&quot;warn&quot;&gt;uncertain&lt;/b&gt;: the visit depends on a little GPS luck. On a ride, a tile reachable only on foot is shown as &lt;b style=&quot;color:#7a7a10&quot;&gt;foot only&lt;/b&gt;: reachable, but you will have to walk (it counts as uncertain for bridges); on foot, the same goes for &lt;b style=&quot;color:#000&quot;&gt;bike only&lt;/b&gt; tiles. With &lt;i&gt;Any&lt;/i&gt;, those are shown for information only. Each Wandrer export is bike or foot according to its name (you can change it in the Wandrer list). Only unvisited tiles within 3 tiles of your visited area, and well inside the area where the exports actually contain ways (about 1.5 km from its edge), are checked. Your manual marks always win.">ⓘ</span></h2>
   <div class="row"><span>I am planning a</span><div class="seg" id="mode"><button data-m="bike">Ride</button><button data-m="foot">Walk / run</button><button data-m="any">Any</button></div></div>
-  <div class="row"><span class="grow">Uncertain below</span><input type="number" id="dthr" min="0" step="2" value="12"> m of way in the tile</div>
+  <div class="row"><span class="grow">Uncertain below</span><input type="number" id="dthr" min="0" max="98" step="2" value="12"> m of way in the tile</div>
   <div class="row"><button class="btn" id="detect">Detect from Wandrer</button><button class="btn" id="clearAuto">Clear detection</button></div>
+  <div class="row"><button class="btn" id="exportAccess">Export detections</button><span class="info" tabindex="0" data-tip="Saves the measures behind the detection (metres of way per tile, bike and foot, with the date of each Wandrer export) and your manual marks in a .json file, with nothing personal in it: no visited tile, no file name. Drop it here, on any device, to bring them back; it is merged with what you have, tile by tile and mode by mode, the most recent measure winning. Manual marks win over detections. It is only an indicator of difficulty: the ground is the only authority.">ⓘ</span></div>
   <div class="help" id="detectInfo"></div>
 
   <h2>Clusters and bridges <span class="info" tabindex="0" data-tip="Bridges never go through impossible tiles, and each uncertain tile (including foot-only tiles on a ride, bike-only tiles on foot) counts as 3 tiles in their cost. Tiles that were not judged (too far from your visited area, or outside the Wandrer coverage) count as normal.">ⓘ</span></h2>
@@ -191,6 +194,8 @@ html,body{overscroll-behavior:none} /* no pull-to-refresh: a swipe down closes t
   </ul>
   <p><b>Why a bike export and a foot export?</b> Wandrer lists the ways open to bikes and the ways open to walkers separately. With both, the tool also finds tiles reachable <b>on foot only</b> (a footpath, stairs) or <b>by bike only</b>. Each export is tagged bike or foot from its file name; you can change it in the Wandrer list.</p>
   <p>Bridges avoid impossible tiles, and count uncertain tiles (and foot-only tiles on a ride) as 3 tiles.</p>
+  <p><b>Keep and carry your detections.</b> The tool keeps the measures behind them (metres of way per tile, bike and foot, with the date of each export): change the “Uncertain below” threshold and the tiles are judged again, without the exports. A new detection only replaces, tile by tile and mode by mode, what an older measure said. <b>Export detections</b> saves them in a .json file with nothing personal in it; drop it on another device (your phone, for a trip) to bring them back. On a computer, <b>Link a folder</b> lets the tool find your newest Squadrats export and measure every Wandrer export it contains.</p>
+  <p><b>It is only an indicator of difficulty: the ground is the only authority.</b> A path can open or close after the map was made.</p>
   <h3>3. Help to prepare a ride <small>(beta)</small></h3>
   <ol>
     <li>Pick tiles with the <b>Planned</b> click tool (double-clicking a bridge adds all its tiles), and set a start point if you want.</li>
@@ -228,6 +233,7 @@ const saveCol = () => { try { localStorage.setItem('sqp-colors', JSON.stringify(
 
 /* ---------- state ---------- */
 const ST = { start:null, order:{14:[],17:[]}, mode:'bike', z:17, sq:null, gpx:[], wand:[], planned:{14:new Set(),17:new Set()}, marks:{14:new Map(),17:new Map()}, auto:{14:new Map(),17:new Map()},
+  legacy:{14:new Map(),17:new Map()}, src:[], srcVer:1, markT:{14:new Map(),17:new Map()}, folders:[], seen:{},
   tool:'', thr:{14:10,17:20}, base:{}, after:null, bridges:[], files:[], restoring:false };
 const $ = id => document.getElementById(id);
 const msg = t => { $('msg').textContent = t; };
@@ -464,7 +470,7 @@ function wandrerProfile(z, files) {
         else { walkTiles(ax-eps, ay, bx-eps, by, mark); walkTiles(ax+eps, ay, bx+eps, by, mark); }
       }
     }
-    for (const [k,v] of lenW) len.set(k, (len.get(k)||0) + v);
+    for (const [k,v] of lenW) len.set(k, Math.max(len.get(k)||0, v)); // overlapping exports hold the same ways: max, not sum
   }
   // coverage from the ways themselves (exports are clipped to an area, and their boundaries are not reliable):
   // a tile is covered when its block of 8x8 tiles and the 8 surrounding blocks all contain ways
@@ -474,7 +480,8 @@ function wandrerProfile(z, files) {
   const blockOk = b => { let v = okBlock.get(b); if (v === undefined) { v = true;
     for (let dx = -1; dx <= 1 && v; dx++) for (let dy = -1; dy <= 1; dy++) if (!blocks.has(b+dx*K+dy)) { v = false; break; } okBlock.set(b, v); } return v; };
   cover.has = k => blockOk((kx(k)>>3)*K + (ky(k)>>3));
-  return { len, near, cover };
+  const okBlocks = new Set(); for (const b of blocks) if (blockOk(b)) okBlocks.add(b);
+  return { len, near, cover, okBlocks };
 }
 
 /* ---------- map ---------- */
@@ -695,7 +702,7 @@ function drawMarks() {
 
 function recompute() {
   const z = ST.z, B = baseOf(z);
-  detectSummary(drawMarks()); L_.planned.setTiles(ST.planned[z], z);
+  ensureAuto(z); detectSummary(drawMarks()); L_.planned.setTiles(ST.planned[z], z);
   if (!B) { msg(''); return; }
   const t0 = performance.now();
   const E = extraSet(z), V = B.V;
@@ -888,7 +895,7 @@ map.on('click', e => {
   const z = ST.z, k = Math.floor(lon2x(e.latlng.lng,z))*K + Math.floor(lat2y(e.latlng.lat,z));
   if (ST.tool === 'start') { ST.start = [e.latlng.lat, e.latlng.lng]; drawStart(); saveSettings(); return; }
   if (ST.tool === 'plan') { if (ST.planned[z].has(k)) { ST.planned[z].delete(k); ST.order[z] = ST.order[z].filter(x => x !== k); } else { ST.planned[z].add(k); ST.order[z].push(k); } }
-  else { if (ST.marks[z].get(k) === ST.tool) ST.marks[z].delete(k); else ST.marks[z].set(k, ST.tool); }
+  else { if (ST.marks[z].get(k) === ST.tool) { ST.marks[z].delete(k); ST.markT[z].delete(k); } else { ST.marks[z].set(k, ST.tool); ST.markT[z].set(k, today()); } }
   toolInfo(); schedule();
 });
 $('planClear').onclick = () => { ST.planned[ST.z].clear(); ST.order[ST.z] = []; toolInfo(); schedule(); };
@@ -981,44 +988,186 @@ $('planExport').onclick = () => {
   msg(`Exported ${keys.length} tile(s)` + (ST.wand.length ? `, ${onWay} with a waypoint on a way` : '') + '.');
 };
 
-/* ---------- unreachable detection ---------- */
-const DETECT_V = 5; // bump when the detection rules change, so remembered results are discarded
+/* ---------- unreachable detection ----------
+   Each measured source (one or more Wandrer exports of the same mode and date) keeps, for both levels, the blocks of
+   8x8 tiles it can judge (well inside its coverage) and, for every tile of those blocks with less than CAP metres of
+   way, the metres and whether a way runs along its edge. The verdict comes later, with each user's threshold:
+   for each tile and each mode, the newest source that judges it wins. Manual marks always win. */
+const DETECT_V = 5; // version of the old remembered verdicts (kept until "Clear detection")
+const CAP = 100; // metres: above, a tile is plainly reachable
+const today = () => new Date().toISOString().slice(0, 10);
+function guessDate(name, lm) {
+  let m = name.match(/(20\d\d)[-_.](\d\d)[-_.](\d\d)/); if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = name.match(/(?:^|\D)(\d\d)[-_.](\d\d)[-_.](\d\d)(?!\d)/); if (m && +m[2] >= 1 && +m[2] <= 12) return `20${m[3]}-${m[2]}-${m[1]}`;
+  return lm ? new Date(lm).toISOString().slice(0, 10) : today();
+}
+function measure(files, mode, date) {
+  const lv = {};
+  for (const z of [14, 17]) {
+    const P = wandrerProfile(z, files), low = new Map();
+    for (const b of P.okBlocks) { const bx = kx(b)*8, by = ky(b)*8;
+      for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const k = (bx+i)*K + by+j, l = P.len.get(k) || 0;
+        if (l < CAP) low.set(k, [Math.round(l*10)/10, P.near.has(k) ? 1 : 0]); } }
+    lv[z] = { blocks: P.okBlocks, low };
+  }
+  let h = 0; for (const z of [14,17]) for (const b of lv[z].blocks) h = (h*31 + b) % 2147483647;
+  return { id: `${date}-${h}-${lv[17].low.size}`, mode, date, lv };
+}
+/* adds or replaces a source (same date and same blocks: the same data) */
+function addSource(src) {
+  const i = ST.src.findIndex(x => x.id === src.id);
+  if (i >= 0) ST.src[i] = src; else ST.src.push(src);
+  ST.srcVer++; saveAccess();
+}
+let accKey = '';
+function ensureAuto(z) {
+  const B = baseOf(z), lim = +$('dthr').value || 0, key = `${z}:${ST.srcVer}:${lim}:${B ? B.V.size : 0}:${ST.legacy[z].size}`;
+  if (key === accKey) return; accKey = key;
+  // newest first, for each block
+  const idx = new Map();
+  const list = ST.src.map((x, i) => [x, i]).sort((a, b) => a[0].date < b[0].date ? 1 : a[0].date > b[0].date ? -1 : b[1]-a[1]).map(a => a[0]);
+  for (const x of list) for (const b of x.lv[z].blocks) { let a = idx.get(b); if (!a) idx.set(b, a = []); a.push(x); }
+  const letter = (k, want) => {
+    for (const x of idx.get((kx(k)>>3)*K + (ky(k)>>3)) || []) {
+      if (x.mode !== want && x.mode !== 'unknown') continue;
+      const v = x.lv[z].low.get(k); if (!v) return 'o';
+      return (v[0] === 0 && !v[1]) ? 'n' : v[0] < lim ? 's' : 'o';
+    }
+    return 'u';
+  };
+  const cand = new Set(ST.legacy[z].keys()); for (const x of ST.src) for (const k of x.lv[z].low.keys()) cand.add(k);
+  const V = B ? B.V : null;
+  const near = k => { if (!V) return true; if (V.has(k)) return false;
+    for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) if (V.has(k+dx*K+dy)) return true; return false; };
+  const res = new Map();
+  for (const k of cand) {
+    if (!near(k)) continue;
+    let p = letter(k, 'bike') + letter(k, 'foot');
+    const old = ST.legacy[z].get(k); if (old) p = (p[0] === 'u' ? old[0] : p[0]) + (p[1] === 'u' ? old[1] : p[1]);
+    if (/[ns]/.test(p)) res.set(k, p);
+  }
+  ST.auto[z] = res;
+}
+/* groups files by mode and date: exports made the same day are measured together, so that their seams are judged */
+function groups(files) { const g = new Map();
+  for (const w of files) { const key = w.mode + '|' + w.date; let a = g.get(key); if (!a) g.set(key, a = []); a.push(w); } return [...g.values()]; }
 function detect() {
-  const z = ST.z, B = baseOf(z);
-  if (!B) { $('detectInfo').textContent = 'Load a Squadrats export first.'; return; }
   const on = ST.wand.filter(w => w.on);
   if (!on.length) { $('detectInfo').textContent = 'Load (and show) at least one Wandrer export first.'; return; }
   const t0 = performance.now();
-  // unknown exports count for both modes
-  const bikeF = on.filter(w => w.mode !== 'foot'), footF = on.filter(w => w.mode !== 'bike');
-  const prof = { b: bikeF.length ? wandrerProfile(z, bikeF) : null, f: footF.length ? wandrerProfile(z, footF) : null };
-  const V = B.V, cand = new Set();
-  for (const k of V) { if (V.has(k+K) && V.has(k-K) && V.has(k+1) && V.has(k-1) && V.has(k+K+1) && V.has(k-K-1) && V.has(k+K-1) && V.has(k-K+1)) continue;
-    for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) { const u = k+dx*K+dy; if (!V.has(u)) cand.add(u); } }
-  const lim = +$('dthr').value || 0, res = new Map(); let nout = 0;
-  const judge = (P, u) => {
-    if (!P) return 'u';
-    // only judge tiles well inside the coverage (the tile and its 8 neighbours): exports are clipped
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (!P.cover.has(u+dx*K+dy)) return 'u';
-    const l = P.len.get(u) || 0;
-    return (l === 0 && !P.near.has(u)) ? 'n' : l < lim ? 's' : 'o';
-  };
-  /* keep earlier results where these exports say nothing (another area, or the other mode): letter by letter */
-  const prev = ST.auto[z], kept = { n: 0 };
-  for (const u of new Set([...cand, ...prev.keys()])) {
-    let p = judge(prof.b, u) + judge(prof.f, u);
-    if (p === 'uu' && cand.has(u)) nout++;
-    const old = prev.get(u);
-    if (old) { const q = (p[0] === 'u' ? old[0] : p[0]) + (p[1] === 'u' ? old[1] : p[1]); if (q !== p) kept.n++; p = q; }
-    if (/[ns]/.test(p)) res.set(u, p);
-  }
-  ST.auto[z] = res;
-  const modes = [bikeF.length ? `bike (${bikeF.map(w => w.name).length} file${bikeF.length>1?'s':''})` : null, footF.length ? `foot (${footF.length} file${footF.length>1?'s':''})` : null].filter(Boolean).join(' and ');
-  ST.detectNote = `${fmt(cand.size)} tiles checked with ${modes}; ${fmt(nout)} outside or on the edge of the Wandrer coverage were not judged${kept.n ? `; earlier results kept for ${fmt(kept.n)} tiles outside these exports` : ''}. (${Math.round(performance.now()-t0)} ms)`;
+  for (const g of groups(on)) addSource(measure(g, g[0].mode, g[0].date));
+  ST.detectNote = `${on.length} export(s) measured in ${Math.round(performance.now()-t0)} ms. ` + sourcesNote();
   schedule();
 }
+function sourcesNote() {
+  if (!ST.src.length) return ST.legacy[ST.z].size ? 'Detection remembered from an earlier version: run it again with your Wandrer exports.' : '';
+  const by = m => ST.src.filter(x => x.mode === m).map(x => x.date).sort();
+  const part = (m, l) => { const d = by(m); return d.length ? `${l} ${d.length} (${d[0] === d[d.length-1] ? d[0] : d[0] + ' to ' + d[d.length-1]})` : null; };
+  return 'Measures kept: ' + [part('bike', 'bike'), part('foot', 'foot'), part('unknown', 'unknown mode')].filter(Boolean).join(', ') + '.';
+}
+
+/* ---------- accessibility file (export / import): no personal data, only measures and manual marks ---------- */
+const MARK_NAME = { x:'impossible', d:'uncertain', f:'foot-only', b:'bike-only', ok:'reachable' };
+const MARK_CODE = Object.fromEntries(Object.entries(MARK_NAME).map(([a, b]) => [b, a]));
+function exportAccess() {
+  const sources = ST.src.map(x => ({ mode: x.mode, date: x.date, levels: Object.fromEntries([14, 17].map(z => {
+    const blocks = [], low = [];
+    for (const b of x.lv[z].blocks) blocks.push(kx(b), ky(b));
+    for (const [k, v] of x.lv[z].low) low.push(kx(k), ky(k), v[0], v[1]);
+    return [z, { blocks, low }]; })) }));
+  const marks = Object.fromEntries([14, 17].map(z => [z, [...ST.marks[z]].map(([k, c]) => [kx(k), ky(k), MARK_NAME[c], ST.markT[z].get(k) || today()])]));
+  const o = { format: 'square-squire-access', version: 1, created: today(),
+    note: 'Difficulty indicator only: the ground is the only authority. Tiles are web map tiles (x, y) at zoom 14 and 17; blocks are 8x8 tiles; low lists x, y, metres of way, way along the edge (1/0) for each judged tile under 100 m.',
+    sources, marks };
+  const blob = new Blob([JSON.stringify(o)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `square-squire-access-${today()}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  $('detectInfo').textContent = `Exported ${ST.src.length} source(s) and ${ST.marks[14].size + ST.marks[17].size} manual mark(s).`;
+}
+function importAccess(o) {
+  if (o.format !== 'square-squire-access' || o.version !== 1) throw new Error('not a Square Squire accessibility file');
+  let ns = 0, nm = 0;
+  for (const x of o.sources || []) {
+    const lv = {};
+    for (const z of [14, 17]) { const L0 = (x.levels || {})[z] || { blocks:[], low:[] }, blocks = new Set(), low = new Map();
+      for (let i = 0; i+1 < L0.blocks.length; i += 2) blocks.add(L0.blocks[i]*K + L0.blocks[i+1]);
+      for (let i = 0; i+3 < L0.low.length; i += 4) low.set(L0.low[i]*K + L0.low[i+1], [L0.low[i+2], L0.low[i+3]]);
+      lv[z] = { blocks, low }; }
+    let h = 0; for (const z of [14,17]) for (const b of lv[z].blocks) h = (h*31 + b) % 2147483647;
+    const mode = ['bike', 'foot'].includes(x.mode) ? x.mode : 'unknown';
+    const src = { id: `${x.date}-${h}-${lv[17].low.size}`, mode, date: String(x.date || '').slice(0, 10) || today(), lv };
+    const i = ST.src.findIndex(y => y.id === src.id); if (i >= 0) ST.src[i] = src; else ST.src.push(src); ns++;
+  }
+  // manual marks: the most recent wins
+  for (const z of [14, 17]) for (const [x, y, name, date] of (o.marks || {})[z] || []) {
+    const k = x*K + y, c = MARK_CODE[name]; if (!c) continue;
+    const mine = ST.markT[z].get(k);
+    if (ST.marks[z].has(k) && mine && mine >= date) continue;
+    ST.marks[z].set(k, c); ST.markT[z].set(k, date); nm++;
+  }
+  ST.srcVer++; saveAccess(); saveSettings();
+  ST.detectNote = `Imported ${ns} source(s) and ${nm} manual mark(s). ` + sourcesNote();
+  toolInfo(); schedule();
+}
+function saveAccess() { if (!$('persist').checked) return; dbSet('access', { src: ST.src, seen: ST.seen }).catch(() => {}); }
+
+/* ---------- linked folders (Chrome/Edge on a computer): the newest Squadrats export and every Wandrer export ---------- */
+const canFolder = 'showDirectoryPicker' in window;
+async function* walk(dir, path) {
+  for await (const [name, h] of dir.entries()) {
+    if (name.startsWith('.')) continue;
+    if (h.kind === 'directory') yield* walk(h, path + name + '/'); else yield { name, h, path: path + name };
+  }
+}
+async function scanFolders(ask) {
+  if (!ST.folders.length) return;
+  const info = t => { $('folderInfo').textContent = t; };
+  let sq = null; const wf = [];
+  for (const d of ST.folders) {
+    let p = await d.handle.queryPermission({ mode:'read' });
+    if (p !== 'granted' && ask) p = await d.handle.requestPermission({ mode:'read' });
+    if (p !== 'granted') { info('Click “Scan folders” to give access to the linked folders again.'); return; }
+    info(`Looking into ${d.name}…`);
+    for await (const e of walk(d.handle, d.name + '/')) {
+      const n = e.name.toLowerCase();
+      if (n.endsWith('.kml') && n.startsWith('squadrats')) { const f = await e.h.getFile(); if (!sq || f.lastModified > sq.f.lastModified) sq = { f, h: e.h }; }
+      else if (n.endsWith('.kmz') || (n.endsWith('.kml') && n.includes('wandrer'))) { const f = await e.h.getFile(); wf.push({ f, path: e.path, mode: guessMode(e.name), date: guessDate(e.name, f.lastModified) }); }
+    }
+  }
+  if (sq && sq.f.name !== ST.sqName) { info(`Reading ${sq.f.name}…`); await loadOne(sq.f, sq.f.name, sq.h); }
+  const sig = w => `${w.f.size}:${w.f.lastModified}`;
+  const todo = groups(wf).filter(g => g.some(w => ST.seen[w.path] !== sig(w)));
+  let i = 0;
+  for (const g of todo) {
+    const parsed = [];
+    for (const w of g) { i++; info(`Wandrer ${i} / ${todo.flat().length}: ${w.f.name}…`); await new Promise(r => setTimeout(r, 10));
+      let txt; if (w.f.name.toLowerCase().endsWith('.kmz')) { const zip = await JSZip.loadAsync(w.f); const kml = Object.keys(zip.files).find(n => n.toLowerCase().endsWith('.kml')); if (!kml) continue; txt = await zip.file(kml).async('string'); }
+      else txt = await w.f.text();
+      parsed.push(parseWandrer(txt)); }
+    if (parsed.length) addSource(measure(parsed, g[0].mode, g[0].date));
+    for (const w of g) ST.seen[w.path] = sig(w);
+  }
+  saveAccess();
+  info(`${ST.folders.map(d => d.name).join(', ')}: ${sq ? sq.f.name + ', ' : ''}${wf.length} Wandrer export(s), ${todo.flat().length} newly measured.`);
+  ST.detectNote = sourcesNote(); renderLast(); schedule();
+}
+async function linkFolder() {
+  try { const h = await window.showDirectoryPicker({ mode:'read' });
+    if (!ST.folders.some(d => d.name === h.name)) ST.folders.push({ name: h.name, handle: h });
+    dbSet('folders', ST.folders).catch(() => {}); renderFolders(); await scanFolders(true);
+  } catch (e) { if (e.name !== 'AbortError') $('folderInfo').textContent = e.message; }
+}
+function renderFolders() {
+  $('folders').hidden = !canFolder;
+  $('folderList').textContent = ST.folders.length ? 'Linked: ' + ST.folders.map(d => d.name).join(', ') : '';
+  $('scanFolders').hidden = $('unlinkFolders').hidden = !ST.folders.length;
+}
+$('linkFolder').onclick = linkFolder;
+$('scanFolders').onclick = () => scanFolders(true);
+$('unlinkFolders').onclick = () => { ST.folders = []; dbSet('folders', []).catch(() => {}); $('folderInfo').textContent = ''; renderFolders(); };
+$('exportAccess').onclick = exportAccess;
 function detectSummary(sets) {
-  if (!ST.auto[ST.z].size && !ST.marks[ST.z].size) return;
+  if (!ST.auto[ST.z].size && !ST.marks[ST.z].size && !ST.src.length) { $('detectInfo').textContent = ''; return; }
   const m = { bike:'On a ride', foot:'On foot', any:'Any activity' }[ST.mode];
   let t = `${m}: ${fmt(sets.x.size)} impossible, ${fmt(sets.d.size)} uncertain`;
   if (sets.f.size) t += `, ${fmt(sets.f.size)} foot only`;
@@ -1026,7 +1175,8 @@ function detectSummary(sets) {
   $('detectInfo').textContent = t + '. ' + (ST.detectNote || '');
 }
 $('detect').onclick = () => { $('detectInfo').textContent = 'Detecting…'; setTimeout(detect, 20); };
-$('clearAuto').onclick = () => { ST.auto[ST.z] = new Map(); ST.detectNote = ''; $('detectInfo').textContent = ''; schedule(); };
+$('clearAuto').onclick = () => { if ((ST.src.length || ST.legacy[14].size || ST.legacy[17].size) && !confirm('Remove every detection, at both levels? Your manual marks are kept.')) return;
+  ST.src = []; ST.seen = {}; ST.legacy = { 14:new Map(), 17:new Map() }; ST.srcVer++; saveAccess(); ST.detectNote = ''; $('detectInfo').textContent = ''; saveSettings(); schedule(); };
 $('mode').onclick = e => { const b = e.target.closest('button'); if (!b) return; ST.mode = b.dataset.m; showMode(); schedule(); };
 function showMode() { [...$('mode').children].forEach(x => x.classList.toggle('on', x.dataset.m === ST.mode)); }
 showMode();
@@ -1041,7 +1191,7 @@ $('wz').oninput = () => { $('wzv').textContent = $('wz').value; ST.wand.forEach(
 $('brBtn').onclick = () => { msg('Computing bridges…'); setTimeout(() => { runBridges(); msg(''); }, 20); };
 $('autoBr').onchange = () => schedule();
 $('colReset').onclick = () => { COL = JSON.parse(JSON.stringify(DEF)); saveCol(); renderColors(); refreshStyles(); };
-$('dthr').onchange = () => saveSettings();
+$('dthr').onchange = () => { saveSettings(); schedule(); }; // the verdict is recomputed from the kept measures
 
 /* ---------- persistence (IndexedDB) ---------- */
 let dbp = null;
@@ -1076,7 +1226,7 @@ function saveSettings() {
   saveT = setTimeout(() => {
     const ser = m => ({ 14: [...m[14]], 17: [...m[17]] });
     const s = { z: ST.z, thr: ST.thr, wz: +$('wz').value, dthr: +$('dthr').value, autoBr: $('autoBr').checked,
-      planned: ser(ST.planned), order: ST.order, start: ST.start, ordersel: $('order').value, marks: ser(ST.marks), auto: ser(ST.auto), autoV: DETECT_V,
+      planned: ser(ST.planned), order: ST.order, start: ST.start, ordersel: $('order').value, marks: ser(ST.marks), markT: ser(ST.markT), auto: ser(ST.legacy), autoV: DETECT_V,
       gpx: ST.gpx.map(g => ({ name: g.file, on: g.on, color: g.color })), wand: ST.wand.map(w => ({ name: w.file, on: w.on, show: w.show, mode: w.mode })), mode: ST.mode };
     // keep the settings of listed files that are not reopened yet
     const keep = (prev, cur, kind) => cur.concat((prev||[]).filter(p => !cur.some(c => c.name === p.name) && ST.files.some(f => f.kind === kind && f.name === p.name)));
@@ -1157,6 +1307,8 @@ async function restore() {
   // older versions stored whole files: drop the content, keep the names
   if (files && files.some(f => f.blob)) { files = files.map(({ fid, kind, name, handle }) => ({ fid, kind, name, handle: handle || null })); dbSet('files', files).catch(() => {}); }
   ST.files = files || []; ST.saved = s || null;
+  try { const a = await dbGet('access'); if (a) { ST.src = a.src || []; ST.seen = a.seen || {}; ST.srcVer++; } ST.folders = (await dbGet('folders')) || []; } catch(e) {}
+  renderFolders();
   for (const f of ST.files) fidSeq = Math.max(fidSeq, (f.fid||0)+1);
   if (s) {
     if (s.mode) { ST.mode = s.mode; showMode(); }
@@ -1164,17 +1316,20 @@ async function restore() {
     const de = (o, mk) => ({ 14: mk(o?.[14]||[]), 17: mk(o?.[17]||[]) });
     ST.planned = de(s.planned, a => new Set(a)); ST.marks = de(s.marks, a => new Map(a));
     ST.order = de(s.order, a => a); ST.start = s.start || null; drawStart(); if (s.ordersel) $('order').value = s.ordersel;
-    ST.auto = s.autoV === DETECT_V ? de(s.auto, a => new Map(a)) : { 14:new Map(), 17:new Map() }; // older detections are discarded
+    ST.markT = de(s.markT, a => new Map(a));
+    // verdicts remembered by earlier versions: kept where no measure says anything, until "Clear detection"
+    ST.legacy = s.autoV === DETECT_V ? de(s.auto, a => new Map(a)) : { 14:new Map(), 17:new Map() };
     if (s.z) { ST.z = s.z; [...$('lvl').children].forEach(b => b.classList.toggle('on', +b.dataset.z === ST.z)); }
     showThr();
-    if (ST.auto[ST.z].size) ST.detectNote = 'Detection remembered from your last visit: run it again after loading new Wandrer exports.';
-    toolInfo(); drawMarks(); L_.planned.setTiles(ST.planned[ST.z], ST.z);
+    toolInfo(); L_.planned.setTiles(ST.planned[ST.z], ST.z);
   }
+  ST.detectNote = sourcesNote(); ensureAuto(ST.z); detectSummary(drawMarks());
   renderLast();
   // files whose read permission Chrome already keeps ("allow on every visit") reopen by themselves
   const auto = [];
   for (const f of ST.files) if (f.handle && f.handle.queryPermission) { try { if (await f.handle.queryPermission({ mode:'read' }) === 'granted') auto.push(f); } catch(e) {} }
   if (auto.length) await reopen(auto);
+  if (ST.folders.length) await scanFolders(false);
 }
 
 /* ---------- loading ---------- */
@@ -1210,6 +1365,7 @@ async function loadFiles(entries) {
 }
 
 async function loadOne(f, name, handle) {
+  ST.lm = f.lastModified;
   const ext = name.toLowerCase().split('.').pop();
   const known = kind => { const i = ST.files.findIndex(x => x.name === name && x.kind === kind); if (i >= 0) { ST.files[i].handle = handle || ST.files[i].handle; saveFiles(); return ST.files[i].fid; } return rememberFile(name, kind, handle); };
   if (ext === 'gpx') {
@@ -1230,6 +1386,8 @@ async function loadOne(f, name, handle) {
       if (ST.wand.some(w => w.file === name)) { msg(`${name} is already loaded.`); return; }
       addWandrer(name, txt, known('wandrer'));
     }
+  } else if (ext === 'json') {
+    importAccess(JSON.parse(await f.text()));
   } else throw new Error('unknown format');
 }
 
@@ -1254,13 +1412,13 @@ function addGpx(name, txt, fid) {
 function addWandrer(name, txt, fid) {
   const t0 = performance.now(); const w = parseWandrer(txt);
   w.fid = fid; w.file = name; w.name = name.replace(/\.km[lz]$/i, ''); w.on = true; w.show = {}; for (const c of w.cats.keys()) w.show[c] = c === 'Traveled'; // the other categories are heavy: hidden by default, still used for detection
-  w.mode = guessMode(name);
+  w.mode = guessMode(name); w.date = guessDate(name, ST.lm);
   w.layer = new WandLayer(w).addTo(map); applyFileSettings(w, 'wandrer'); ST.wand.push(w); renderWand();
   msg(`${w.name}: ${fmt(w.n)} lines read in ${Math.round(performance.now()-t0)} ms.`);
   saveSettings();
 }
 
-renderColors(); toolInfo(); showThr();
+renderColors(); toolInfo(); showThr(); renderFolders();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 renderLegend();
 const setSheet = o => { $('side').classList.toggle('open', o); $('sheetBar').setAttribute('aria-expanded', o); $('sheetArrow').textContent = o ? '▾' : '▴'; };
@@ -1296,7 +1454,7 @@ fetch('https://api.github.com/repos/florentchevallier/square-squire/commits/main
     old.innerHTML = `This page is an older copy (${new Date(page).toLocaleString()}). <a href="#">Reload</a>`;
     old.querySelector('a').onclick = ev => { ev.preventDefault(); location.reload(); }; document.body.append(old); }
 }).catch(() => {});
-window.__SQP = { ST, analyze, findBridges, map, L_ };
+window.__SQP = { ST, analyze, findBridges, map, L_, scanFolders };
 restore();
 }
 </script>
