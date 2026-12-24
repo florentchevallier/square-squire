@@ -89,7 +89,8 @@ html,body{overscroll-behavior:none} /* no pull-to-refresh: a swipe down closes t
   #side.open{transform:none;overflow-y:auto}
   #sheetBar{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:2;width:calc(100% + 32px);margin:0 -16px 8px;height:52px;padding:0 16px;
             border:0;border-bottom:1px solid var(--line);background:var(--panel);font:600 15px system-ui,sans-serif;color:var(--ink);cursor:pointer}
-  #sheetBar img{width:28px;height:28px}#sheetBar span:nth-child(3){flex:1;text-align:left}
+  #sheetBar img{width:28px;height:28px}
+  #sheetReload{font-size:22px;padding:6px 12px;margin-right:4px;color:var(--mute)}#sheetBar span:nth-child(3){flex:1;text-align:left}
   #sheetBar .grab{position:absolute;top:5px;left:50%;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--line)}
   .leaflet-bottom{bottom:52px}
   .head img{width:56px;height:56px}
@@ -104,7 +105,7 @@ html,body{overscroll-behavior:none} /* no pull-to-refresh: a swipe down closes t
 <body>
 <div id="app">
 <aside id="side">
-  <button id="sheetBar" aria-expanded="false"><span class="grab"></span><img src="assets/logo-32.png" alt=""><span>Files &amp; settings</span><span id="sheetArrow">▴</span></button>
+  <button id="sheetBar" aria-expanded="false"><span class="grab"></span><img src="assets/logo-32.png" alt=""><span>Files &amp; settings</span><span id="sheetReload" role="button" tabindex="0" title="Reload the page">↻</span><span id="sheetArrow">▴</span></button>
   <div class="head">
     <button id="helpBtn" title="Help: what The Square Squire does">?</button>
     <img id="mascot" src="assets/mascot-192.png" alt="The Square Squire mascot">
@@ -1461,6 +1462,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
 renderLegend();
 const setSheet = o => { $('side').classList.toggle('open', o); $('sheetBar').setAttribute('aria-expanded', o); $('sheetArrow').textContent = o ? '▾' : '▴'; };
 $('sheetBar').onclick = () => setSheet(!$('side').classList.contains('open'));
+$('sheetReload').onclick = e => { e.stopPropagation(); location.reload(); }; // the installed app has no reload button and no pull-to-refresh
 /* swipes: on the bar, down closes and up opens; in the open panel, down from the top of its list closes */
 { let y0 = null, fromTop = false;
   $('side').addEventListener('touchstart', e => { y0 = e.touches[0].clientY; fromTop = $('side').scrollTop <= 0 || e.target.closest('#sheetBar'); }, { passive:true });
