@@ -90,7 +90,8 @@ html,body{overscroll-behavior:none} /* no pull-to-refresh: a swipe down closes t
   #sheetBar{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:2;width:calc(100% + 32px);margin:0 -16px 8px;height:52px;padding:0 16px;
             border:0;border-bottom:1px solid var(--line);background:var(--panel);font:600 15px system-ui,sans-serif;color:var(--ink);cursor:pointer}
   #sheetBar img{width:28px;height:28px}
-  #sheetReload{font-size:22px;padding:6px 12px;margin-right:4px;color:var(--mute)}#sheetBar span:nth-child(3){flex:1;text-align:left}
+  #sheetReload{font-size:22px;padding:6px 4px 6px 16px;color:var(--mute)}
+  #sheetArrow{font-size:12px;color:var(--mute);margin-left:6px}#sheetBar span:nth-child(3){flex:1;text-align:left}
   #sheetBar .grab{position:absolute;top:5px;left:50%;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--line)}
   .leaflet-bottom{bottom:52px}
   .head img{width:56px;height:56px}
@@ -105,7 +106,7 @@ html,body{overscroll-behavior:none} /* no pull-to-refresh: a swipe down closes t
 <body>
 <div id="app">
 <aside id="side">
-  <button id="sheetBar" aria-expanded="false"><span class="grab"></span><img src="assets/logo-32.png" alt=""><span>Files &amp; settings</span><span id="sheetReload" role="button" tabindex="0" title="Reload the page">↻</span><span id="sheetArrow">▴</span></button>
+  <button id="sheetBar" aria-expanded="false"><span class="grab"></span><img src="assets/logo-32.png" alt=""><span>Files &amp; settings <span id="sheetArrow">▴</span></span><span id="sheetReload" role="button" tabindex="0" title="Reload the page">↻</span></button>
   <div class="head">
     <button id="helpBtn" title="Help: what The Square Squire does">?</button>
     <img id="mascot" src="assets/mascot-192.png" alt="The Square Squire mascot">
@@ -123,7 +124,7 @@ html,body{overscroll-behavior:none} /* no pull-to-refresh: a swipe down closes t
   <div class="help" id="folderList"></div><div class="help" id="folderInfo"></div>
   <div id="msg"></div>
   <div id="last"></div>
-  <div class="row"><label class="grow" id="persistL"><input type="checkbox" id="persist" checked> Remember my files and settings</label><span class="info" tabindex="0" data-tip="Only file names (and, on Chrome/Edge, a link to reopen them) are kept, never their content.">ⓘ</span><button class="lnk" id="forget">Forget</button></div>
+  <div class="row"><label class="grow" id="persistL"><input type="checkbox" id="persist" checked> Remember my files and settings</label><span class="info" tabindex="0" data-tip="Kept in this browser only, never sent anywhere: the names of your files (and, on Chrome/Edge, a link to reopen them), a copy of your last Squadrats export so that your tiles come back by themselves, your settings and your detections.">ⓘ</span><button class="lnk" id="forget">Forget</button></div>
 
   <div class="seg" id="lvl"><button data-z="14">Squadrats</button><button data-z="17" class="on">Squadratinhos</button></div>
 
@@ -1383,10 +1384,12 @@ async function restore() {
     toolInfo(); L_.planned.setTiles(ST.planned[ST.z], ST.z);
   }
   ST.detectNote = sourcesNote(); ensureAuto(ST.z); detectSummary(drawMarks());
+  // the copy of the last Squadrats export, if it is still the one in the list
+  try { const c = await dbGet('sqCopy'); if (c && ST.files.some(f => f.kind === 'squadrats' && f.name === c.name)) { ST.sqName = c.name; addSquadrats(c.text); } } catch(e) {}
   renderLast();
   // files whose read permission Chrome already keeps ("allow on every visit") reopen by themselves
   const auto = [];
-  for (const f of ST.files) if (f.handle && f.handle.queryPermission) { try { if (await f.handle.queryPermission({ mode:'read' }) === 'granted') auto.push(f); } catch(e) {} }
+  for (const f of ST.files) if (f.handle && f.handle.queryPermission && !(f.kind === 'squadrats' && ST.sqName === f.name)) { try { if (await f.handle.queryPermission({ mode:'read' }) === 'granted') auto.push(f); } catch(e) {} }
   if (auto.length) await reopen(auto);
   if (ST.folders.length) await scanFolders(false);
 }
@@ -1441,6 +1444,7 @@ async function loadOne(f, name, handle) {
     if (txt.includes('<name>squadratinhos</name>') || txt.includes('<name>squadrats</name>')) {
       ST.files.filter(x => x.kind === 'squadrats' && x.name !== name).forEach(x => dropFile(x.fid));
       known('squadrats'); ST.sqName = name; addSquadrats(txt);
+      if ($('persist').checked) dbSet('sqCopy', { name, text: txt }).catch(() => {}); // on this device only: the tiles come back without reopening the file
     } else {
       if (ST.wand.some(w => w.file === name)) { msg(`${name} is already loaded.`); return; }
       addWandrer(name, txt, known('wandrer'));
